@@ -1,4 +1,4 @@
-import logoImg from '../src/logo.png';
+import logoImg from '../logo.png';
 
 interface BrandLogoProps {
   size?: 'md' | 'lg' | 'hero';
