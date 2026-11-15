@@ -1,52 +1,48 @@
 import type { BotConfig } from '../types/bot';
 
 export function createDefaultBot(customName?: string): BotConfig {
-  const botId = crypto.randomUUID();
-
   return {
-    id: botId,
+    id: crypto.randomUUID(),
     botName: customName || 'amiGo Консультант',
     assistantPersonaName: 'amiGo',
     tone: 'friendly',
-    welcomeMessage: 'Привіт! Я amiGo, віртуальний менеджер компанії. Підкажу по послугах, цінах та допоможу оформити замовлення. Що вас цікавить?',
-    apiKey: '',
+    welcomeMessage:
+      'Вітаю! Я віртуальний консультант. Підкажу по послугах, вартості та термінах виконання. Що вас цікавить?',
     model: 'gemini-2.5-flash',
-    createdAt: new Date().toISOString(),
     knowledgeBase: {
-      companyName: 'Digital Studio Nova',
+      companyName: 'Finita Studio',
       industry: 'Веб-розробка та дизайн',
-      workingHours: 'Пн–Пт з 09:00 до 18:00',
-      contacts: 'Telegram: @novastudio_ua, Email: hello@novastudio.ua',
+      workingHours: 'Пн–Пт: 09:00 – 19:00',
+      contacts: 'Telegram: @finita_studio | Email: hello@finita.studio',
       services: [
         {
           id: crypto.randomUUID(),
-          name: 'Landing Page під ключ',
-          price: 'від 400$',
+          name: 'Лендінг під ключ',
+          price: 'від 450$',
           duration: '5–7 робочих днів',
-          description: 'Сучасний односторінковий сайт з адаптивним дизайном, формою заявок та базовим SEO.'
+          description:
+            'Унікальний дизайн, адаптивна верстка, підключення форм та деплой.',
         },
         {
           id: crypto.randomUUID(),
-          name: 'Корпоративний багатосторінковий сайт',
+          name: 'Корпоративний сайт',
           price: 'від 900$',
-          duration: '14–21 робочий день',
-          description: 'Повноцінний сайт компанії з каталогом послуг, блогом та адміністративною панеллю.'
-        }
+          duration: '12–18 робочих днів',
+          description:
+            'Багатосторінкова структура, CMS або інтеграція з CRM та аналітикою.',
+        },
       ],
       faq: [
         {
           id: crypto.randomUUID(),
-          question: 'Які умови оплати?',
-          answer: 'Працюємо за передоплатою 50% перед стартом робіт, решта 50% — після здачі готового проєкту.'
+          question: 'Як відбувається оплата?',
+          answer:
+            'Працюємо за передоплатою 50% перед стартом розробки, решта 50% — після демонстрації готового проєкту.',
         },
-        {
-          id: crypto.randomUUID(),
-          question: 'Чи допомагаєте з доменом і хостингом?',
-          answer: 'Так, допомагаємо зареєструвати домен та розгорнути сайт на швидкому хостингу безкоштовно в межах тарифу.'
-        }
       ],
-      customRules: 'Відповідай чітко за прайсом. Не вигадуй знижки, яких немає в базі. Якщо клієнт готовий замовити послугу — ввічливо попроси його ім’я та нік у Telegram або номер телефону для передачі менеджеру.'
+      customRules:
+        'Якщо клієнт зацікавлений у замовленні — запропонуй залишити контакт або написати в Telegram.',
     },
-    messages: []
+    messages: [],
   };
 }

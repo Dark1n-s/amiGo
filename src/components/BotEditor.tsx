@@ -1,19 +1,17 @@
 import { useState, useRef } from 'react';
 import {
-  Key,
   Bot,
   Building2,
   Briefcase,
   HelpCircle,
   ShieldAlert,
+  AlertTriangle,
   Plus,
   Trash2,
   Copy,
   Check,
   Download,
   Upload,
-  Eye,
-  EyeOff,
   FileJson,
 } from 'lucide-react';
 import type { BotConfig, ServiceItem, FaqItem } from '../types/bot';
@@ -24,7 +22,6 @@ interface BotEditorProps {
 }
 
 export function BotEditor({ bot, onUpdateBot }: BotEditorProps) {
-  const [showApiKey, setShowApiKey] = useState(false);
   const [copied, setCopied] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -185,85 +182,31 @@ export function BotEditor({ bot, onUpdateBot }: BotEditorProps) {
   return (
     <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 items-start animate-message-in">
       <div className="lg:col-span-7 space-y-6">
-        <section className="glass-card rounded-2xl p-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5 text-[#f7f4ee] font-semibold">
-              <div className="p-2 rounded-xl bg-[#dfc296]/15 text-[#dfc296] border border-[#dfc296]/25">
-                <Key className="w-4 h-4" />
-              </div>
-              <h2>Власний Gemini API (опціонально)</h2>
-            </div>
-            <a
-              href="https://aistudio.google.com/app/apikey"
-              target="_blank"
-              rel="noreferrer"
-              className="text-xs font-medium text-[#dfc296] hover:text-[#f3efe6] underline decoration-[#dfc296]/50"
-            >
-              Отримати ключ
-            </a>
+        <div className="rounded-2xl p-4 bg-amber-500/10 border border-amber-400/25 flex items-start gap-3.5">
+          <div className="p-2 rounded-xl bg-amber-500/15 text-amber-300 shrink-0 mt-0.5">
+            <AlertTriangle className="w-4 h-4" />
           </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-medium text-stone-300 mb-1.5">
-                Персональний API Key (BYOK)
-              </label>
-              <div className="relative">
-                <input
-                  type={showApiKey ? 'text' : 'password'}
-                  value={bot.apiKey}
-                  onChange={(e) =>
-                    onUpdateBot({ ...bot, apiKey: e.target.value })
-                  }
-                  placeholder="Залиште порожнім для серверного ключа"
-                  className={`${inputClass} pr-10`}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowApiKey((prev) => !prev)}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-white cursor-pointer"
-                >
-                  {showApiKey ? (
-                    <EyeOff className="w-4 h-4" />
-                  ) : (
-                    <Eye className="w-4 h-4" />
-                  )}
-                </button>
-              </div>
+          <div className="space-y-1 text-xs leading-relaxed">
+            <div className="font-bold text-amber-200">
+              Увага: не вписуйте конфіденційні дані
             </div>
-
-            <div>
-              <label className="block text-xs font-medium text-stone-300 mb-1.5">
-                Модель ШІ
-              </label>
-              <select
-                value={bot.model}
-                onChange={(e) => onUpdateBot({ ...bot, model: e.target.value })}
-                className={inputClass}
-              >
-                <option value="gemini-2.5-flash">
-                  gemini-2.5-flash (Швидка, рекомендована)
-                </option>
-                <option value="gemini-2.5-pro">
-                  gemini-2.5-pro (Складна аналітика)
-                </option>
-                <option value="gemini-2.0-flash">
-                  gemini-2.0-flash (Базова)
-                </option>
-              </select>
-            </div>
+            <p className="text-stone-300">
+              Уся інформація з полів нижче використовується для відповідей у
+              публічному клієнтському чаті. Не додавайте сюди паролі, токени
+              доступу, закриту фінансову звітність або персональні дані клієнтів.
+            </p>
           </div>
-        </section>
+        </div>
 
         <section className="glass-card rounded-2xl p-5 space-y-4">
           <div className="flex items-center gap-2.5 text-[#f7f4ee] font-semibold">
-            <div className="p-2 rounded-xl bg-white/[0.06] text-[#f3efe6] border border-white/15">
+            <div className="p-2 rounded-xl bg-[#dfc296]/15 text-[#dfc296] border border-[#dfc296]/25">
               <Bot className="w-4 h-4" />
             </div>
-            <h2>Персона та роль асистента</h2>
+            <h2>Персона та режим інтелекту</h2>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-medium text-stone-300 mb-1.5">
                 Назва у списку ботів
@@ -311,6 +254,24 @@ export function BotEditor({ bot, onUpdateBot }: BotEditorProps) {
                 <option value="friendly">Дружній та привітний</option>
                 <option value="formal">Офіційно-діловий</option>
                 <option value="concise">Максимально лаконічний</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-stone-300 mb-1.5">
+                Режим моделі amiGo
+              </label>
+              <select
+                value={bot.model}
+                onChange={(e) => onUpdateBot({ ...bot, model: e.target.value })}
+                className={inputClass}
+              >
+                <option value="gemini-2.5-flash">
+                  Швидкий стандарт (Gemini 2.5 Flash)
+                </option>
+                <option value="gemini-2.5-pro">
+                  Глибока аналітика (Gemini 2.5 Pro)
+                </option>
               </select>
             </div>
           </div>

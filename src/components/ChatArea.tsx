@@ -8,13 +8,15 @@ import {
   Sparkles,
 } from 'lucide-react';
 import type { BotConfig, ChatMessage } from '../types/bot';
-import { sendMessageToGemini } from '../services/geminiApi';
+import { sendPublicMessage, sendStudioMessage } from '../services/geminiApi';
 
 interface ChatAreaProps {
-  bot: BotConfig;
-  onUpdateBot: (updatedBot: BotConfig) => void;
-  onOpenSettings?: () => void;
-  isPublicMode?: boolean;
+  publicBotId?: string;
+  studioBot?: BotConfig;
+  personaName: string;
+  welcomeMessage: string;
+  messages: ChatMessage[];
+  onUpdateMessages: (messages: ChatMessage[]) => void;
 }
 
 const QUICK_PROMPTS = [
@@ -23,23 +25,29 @@ const QUICK_PROMPTS = [
   'Як з вами можна зв’язатися та який графік роботи?',
 ];
 
-export function ChatArea({ bot, onUpdateBot }: ChatAreaProps) {
+export function ChatArea({
+  publicBotId,
+  studioBot,
+  personaName,
+  welcomeMessage,
+  messages,
+  onUpdateMessages,
+}: ChatAreaProps) {
   const [inputValue, setInputValue] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  const personaInitial =
-    bot.assistantPersonaName.trim().charAt(0).toUpperCase() || 'A';
+  const personaInitial = personaName.trim().charAt(0).toUpperCase() || 'A';
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [bot.messages, isLoading]);
+  }, [messages, isLoading]);
 
   useEffect(() => {
     setError(null);
     setInputValue('');
-  }, [bot.id]);
+  }, [publicBotId, studioBot?.id]);
 
   const handleSendMessage = async (textToSend?: string) => {
     const cleanText = (textToSend ?? inputValue).trim();
@@ -58,21 +66,16 @@ export function ChatArea({ bot, onUpdateBot }: ChatAreaProps) {
       }),
     };
 
-    const updatedHistory = [...bot.messages, userMessage];
-
-    onUpdateBot({
-      ...bot,
-      messages: updatedHistory,
-    });
-
+    const updatedHistory = [...messages, userMessage];
+    onUpdateMessages(updatedHistory);
     setIsLoading(true);
 
     try {
-      const replyText = await sendMessageToGemini(
-        bot,
-        bot.messages,
-        cleanText
-      );
+      const replyText = publicBotId
+        ? await sendPublicMessage(publicBotId, messages, cleanText)
+        : studioBot
+        ? await sendStudioMessage(studioBot, messages, cleanText)
+        : 'Помилка конфігурації чату.';
 
       const modelMessage: ChatMessage = {
         id: crypto.randomUUID(),
@@ -84,10 +87,7 @@ export function ChatArea({ bot, onUpdateBot }: ChatAreaProps) {
         }),
       };
 
-      onUpdateBot({
-        ...bot,
-        messages: [...updatedHistory, modelMessage],
-      });
+      onUpdateMessages([...updatedHistory, modelMessage]);
     } catch (err) {
       const errorMessage =
         err instanceof Error
@@ -106,10 +106,7 @@ export function ChatArea({ bot, onUpdateBot }: ChatAreaProps) {
 
   const handleClearHistory = () => {
     setError(null);
-    onUpdateBot({
-      ...bot,
-      messages: [],
-    });
+    onUpdateMessages([]);
   };
 
   return (
@@ -121,11 +118,11 @@ export function ChatArea({ bot, onUpdateBot }: ChatAreaProps) {
             <span className="relative inline-flex rounded-full h-2 w-2 bg-[#7fa885]" />
           </span>
           <span>
-            Онлайн: <strong className="text-[#f7f4ee]">{bot.assistantPersonaName}</strong>
+            Онлайн: <strong className="text-[#f7f4ee]">{personaName}</strong>
           </span>
         </div>
 
-        {bot.messages.length > 0 && (
+        {messages.length > 0 && (
           <button
             type="button"
             onClick={handleClearHistory}
@@ -144,15 +141,15 @@ export function ChatArea({ bot, onUpdateBot }: ChatAreaProps) {
           </div>
           <div className="glass-card rounded-2xl rounded-tl-sm px-4 py-3.5 max-w-[80%]">
             <div className="text-xs font-semibold bg-gradient-to-r from-[#f3efe6] to-[#dfc296] bg-clip-text text-transparent mb-1">
-              {bot.assistantPersonaName}
+              {personaName}
             </div>
             <p className="text-sm text-stone-200 whitespace-pre-wrap leading-relaxed">
-              {bot.welcomeMessage}
+              {welcomeMessage}
             </p>
           </div>
         </div>
 
-        {bot.messages.map((msg) => {
+        {messages.map((msg) => {
           const isUser = msg.role === 'user';
 
           return (
@@ -186,7 +183,7 @@ export function ChatArea({ bot, onUpdateBot }: ChatAreaProps) {
                       : 'font-semibold bg-gradient-to-r from-[#f3efe6] to-[#dfc296] bg-clip-text text-transparent'
                   }`}
                 >
-                  <span>{isUser ? 'Ви' : bot.assistantPersonaName}</span>
+                  <span>{isUser ? 'Ви' : personaName}</span>
                   <span className="text-stone-400/80 font-normal">
                     {msg.timestamp}
                   </span>
@@ -242,7 +239,7 @@ export function ChatArea({ bot, onUpdateBot }: ChatAreaProps) {
               <span className="w-2 h-2 rounded-full bg-[#dfc296] animate-bounce [animation-delay:150ms]" />
               <span className="w-2 h-2 rounded-full bg-[#7fa885] animate-bounce [animation-delay:300ms]" />
               <span className="ml-1.5 font-medium">
-                {bot.assistantPersonaName} формує відповідь...
+                {personaName} формує відповідь...
               </span>
             </div>
           </div>
@@ -258,7 +255,7 @@ export function ChatArea({ bot, onUpdateBot }: ChatAreaProps) {
         <div ref={messagesEndRef} />
       </div>
 
-      {bot.messages.length === 0 && (
+      {messages.length === 0 && (
         <div className="px-6 pb-3 flex flex-wrap gap-2">
           {QUICK_PROMPTS.map((prompt) => (
             <button
@@ -284,7 +281,7 @@ export function ChatArea({ bot, onUpdateBot }: ChatAreaProps) {
           value={inputValue}
           onChange={(e) => setInputValue(e.target.value)}
           disabled={isLoading}
-          placeholder={`Запитайте щось у ${bot.assistantPersonaName}...`}
+          placeholder={`Запитайте щось у ${personaName}...`}
           className="flex-1 bg-transparent text-sm text-[#f7f4ee] placeholder-stone-500 focus:outline-none disabled:opacity-50"
         />
         <button

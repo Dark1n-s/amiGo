@@ -1,3 +1,5 @@
+import logoImg from 'logo.png';
+
 interface BrandLogoProps {
   size?: 'md' | 'lg' | 'hero';
   className?: string;
@@ -12,7 +14,7 @@ const SIZE_CLASSES: Record<NonNullable<BrandLogoProps['size']>, string> = {
 export function BrandLogo({ size = 'hero', className = '' }: BrandLogoProps) {
   return (
     <img
-      src="/logo.png"
+      src={logoImg}
       alt="amiGo"
       className={`${SIZE_CLASSES[size]} object-contain select-none drop-shadow-[0_14px_30px_rgba(216,185,138,0.22)] ${className}`}
     />

@@ -9,6 +9,9 @@ import {
   ExternalLink,
   X,
   ShieldCheck,
+  AlertTriangle,
+  Loader2,
+  RefreshCw,
 } from 'lucide-react';
 import type { BotConfig } from './types/bot';
 import { createDefaultBot } from './data/defaultBot';
@@ -18,13 +21,14 @@ import { ChatArea } from './components/ChatArea';
 import { LandingPage } from './components/LandingPage';
 import { PublicChatPage } from './components/PublicChatPage';
 import { AppBackground } from './components/AppBackground';
-import { createShareUrl, parseSharedBotFromHash } from './utils/shareLink';
+import { buildPublicBotUrl, getBotIdFromUrl } from './utils/shareLink';
+import { publishBotToKv } from './services/geminiApi';
 
 const STORAGE_KEY = 'amigo_bots_data_v1';
 
 export function App() {
-  const [sharedBot, setSharedBot] = useState<BotConfig | null>(() =>
-    parseSharedBotFromHash(window.location.hash)
+  const [publicBotId, setPublicBotId] = useState<string | null>(() =>
+    getBotIdFromUrl()
   );
 
   const [bots, setBots] = useState<BotConfig[]>(() => {
@@ -48,15 +52,9 @@ export function App() {
   const [activeTab, setActiveTab] = useState<'chat' | 'builder'>('chat');
 
   const [isPublishModalOpen, setIsPublishModalOpen] = useState<boolean>(false);
+  const [isPublishing, setIsPublishing] = useState<boolean>(false);
+  const [publishError, setPublishError] = useState<string | null>(null);
   const [linkCopied, setLinkCopied] = useState<boolean>(false);
-
-  useEffect(() => {
-    const handleHashChange = () => {
-      setSharedBot(parseSharedBotFromHash(window.location.hash));
-    };
-    window.addEventListener('hashchange', handleHashChange);
-    return () => window.removeEventListener('hashchange', handleHashChange);
-  }, []);
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(bots));
@@ -64,17 +62,17 @@ export function App() {
 
   const activeBot = bots.find((b) => b.id === activeBotId) || bots[0];
 
-  if (sharedBot) {
+  if (publicBotId) {
     return (
       <PublicChatPage
-        initialBot={sharedBot}
+        botId={publicBotId}
         onSwitchToStudio={() => {
           window.history.replaceState(
             null,
             '',
             `${window.location.origin}${window.location.pathname}`
           );
-          setSharedBot(null);
+          setPublicBotId(null);
           setShowLanding(true);
         }}
       />
@@ -110,9 +108,37 @@ export function App() {
     );
   };
 
-  const publishedClientUrl = createShareUrl(activeBot);
+  const handlePublishBot = async (botToPublish: BotConfig) => {
+    setIsPublishing(true);
+    setPublishError(null);
+    setLinkCopied(false);
+
+    try {
+      const assignedId = await publishBotToKv(botToPublish);
+      handleUpdateBot({
+        ...botToPublish,
+        publishedId: assignedId,
+      });
+    } catch (err) {
+      setPublishError(
+        err instanceof Error ? err.message : 'Не вдалося опублікувати бота.'
+      );
+    } finally {
+      setIsPublishing(false);
+    }
+  };
+
+  const handleOpenPublishModal = () => {
+    setIsPublishModalOpen(true);
+    handlePublishBot(activeBot);
+  };
+
+  const publishedClientUrl = activeBot.publishedId
+    ? buildPublicBotUrl(activeBot.publishedId)
+    : '';
 
   const handleCopyPublishLink = async () => {
+    if (!publishedClientUrl) return;
     await navigator.clipboard.writeText(publishedClientUrl);
     setLinkCopied(true);
     setTimeout(() => setLinkCopied(false), 2000);
@@ -188,10 +214,7 @@ export function App() {
 
             <button
               type="button"
-              onClick={() => {
-                setLinkCopied(false);
-                setIsPublishModalOpen(true);
-              }}
+              onClick={handleOpenPublishModal}
               className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold bg-[#f3efe6] hover:bg-white text-[#12110f] shadow-lg shadow-black/30 hover:-translate-y-0.5 active:translate-y-0 transition-all duration-200 cursor-pointer"
             >
               <Globe className="w-4 h-4" />
@@ -203,9 +226,13 @@ export function App() {
         {activeTab === 'chat' ? (
           <div className="flex-1 overflow-hidden flex flex-col">
             <ChatArea
-              bot={activeBot}
-              onUpdateBot={handleUpdateBot}
-              onOpenSettings={() => setActiveTab('builder')}
+              studioBot={activeBot}
+              personaName={activeBot.assistantPersonaName}
+              welcomeMessage={activeBot.welcomeMessage}
+              messages={activeBot.messages}
+              onUpdateMessages={(newMessages) =>
+                handleUpdateBot({ ...activeBot, messages: newMessages })
+              }
             />
           </div>
         ) : (
@@ -232,15 +259,18 @@ export function App() {
                 <div>
                   <div className="flex items-center gap-2">
                     <h2 className="text-base font-bold text-[#f7f4ee]">
-                      Клієнтський портал готовий
+                      Клієнтський портал
                     </h2>
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#7fa885]/20 text-[#98b89c] border border-[#7fa885]/30">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#7fa885] animate-pulse" />
-                      Live
-                    </span>
+                    {!isPublishing && !publishError && publishedClientUrl && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#7fa885]/20 text-[#98b89c] border border-[#7fa885]/30">
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#7fa885] animate-pulse" />
+                        Cloudflare KV
+                      </span>
+                    )}
                   </div>
                   <p className="text-xs text-stone-400 mt-0.5">
-                    Передайте це посилання клієнтам компанії «{activeBot.knowledgeBase.companyName || activeBot.botName}»
+                    Коротке захищене посилання для «
+                    {activeBot.knowledgeBase.companyName || activeBot.botName}»
                   </p>
                 </div>
               </div>
@@ -257,56 +287,85 @@ export function App() {
             <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-[#7fa885]/12 border border-[#7fa885]/25 text-xs text-[#c7dec9] leading-relaxed">
               <ShieldCheck className="w-4 h-4 text-[#98b89c] shrink-0 mt-0.5" />
               <span>
-                База знань запакована в посилання, а API-ключ ізольовано на сервері.
-                Клієнти зможуть спілкуватися з <strong>{activeBot.assistantPersonaName}</strong> одразу
-                без реєстрації та налаштувань.
+                База знань зберігається виключно на сервері. У посилання
+                передається лише короткий код — клієнт не бачить ваш JSON.
               </span>
             </div>
 
-            <div className="space-y-2">
-              <label className="block text-xs font-medium text-stone-300">
-                Посилання на віртуального менеджера
-              </label>
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  readOnly
-                  value={publishedClientUrl}
-                  className="flex-1 bg-[#0e0d0c] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs font-mono text-[#dfc296] focus:outline-none"
-                />
+            <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-amber-500/10 border border-amber-400/25 text-xs text-amber-100/90 leading-relaxed">
+              <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
+              <span>
+                Переконайтеся, що в базі знань немає паролів, токенів чи закритих
+                персональних даних: будь-хто за цим посиланням може ставити
+                запитання консультанту.
+              </span>
+            </div>
+
+            {isPublishing ? (
+              <div className="py-6 flex items-center justify-center gap-2.5 text-sm text-[#dfc296]">
+                <Loader2 className="w-5 h-5 animate-spin" />
+                <span>Синхронізація бази знань із Cloudflare KV...</span>
+              </div>
+            ) : publishError ? (
+              <div className="p-3.5 rounded-2xl bg-rose-500/15 border border-rose-500/30 text-xs text-rose-200 space-y-2.5">
+                <div>{publishError}</div>
                 <button
                   type="button"
-                  onClick={handleCopyPublishLink}
-                  className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#ebd4b0] to-[#c7a36e] hover:brightness-105 text-[#12110f] font-bold text-xs shrink-0 transition-all cursor-pointer"
+                  onClick={() => handlePublishBot(activeBot)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-white font-semibold cursor-pointer"
                 >
-                  {linkCopied ? (
-                    <>
-                      <Check className="w-4 h-4" />
-                      <span>Скопійовано</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-4 h-4" />
-                      <span>Копіювати</span>
-                    </>
-                  )}
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Спробувати ще раз</span>
                 </button>
               </div>
-            </div>
+            ) : (
+              <div className="space-y-2">
+                <label className="block text-xs font-medium text-stone-300">
+                  Посилання на віртуального менеджера
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    readOnly
+                    value={publishedClientUrl}
+                    className="flex-1 bg-[#0e0d0c] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs font-mono text-[#dfc296] focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleCopyPublishLink}
+                    className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#ebd4b0] to-[#c7a36e] hover:brightness-105 text-[#12110f] font-bold text-xs shrink-0 transition-all cursor-pointer"
+                  >
+                    {linkCopied ? (
+                      <>
+                        <Check className="w-4 h-4" />
+                        <span>Скопійовано</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-4 h-4" />
+                        <span>Копіювати</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            )}
 
             <div className="pt-3 border-t border-white/10 flex items-center justify-between">
               <span className="text-xs text-stone-500">
-                Автоматично оновлюється при зміні JSON
+                Посилання залишається незмінним при оновленні
               </span>
-              <a
-                href={publishedClientUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="flex items-center gap-1.5 text-xs font-semibold text-[#dfc296] hover:text-[#f3efe6] transition-colors"
-              >
-                <span>Відкрити портал клієнта</span>
-                <ExternalLink className="w-3.5 h-3.5" />
-              </a>
+              {publishedClientUrl && (
+                <a
+                  href={publishedClientUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex items-center gap-1.5 text-xs font-semibold text-[#dfc296] hover:text-[#f3efe6] transition-colors"
+                >
+                  <span>Відкрити портал клієнта</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              )}
             </div>
           </div>
         </div>
