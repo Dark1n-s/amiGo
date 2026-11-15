@@ -1,0 +1,318 @@
+import { useState, useEffect } from 'react';
+import {
+  MessageSquare,
+  Settings2,
+  Sparkles,
+  Globe,
+  Copy,
+  Check,
+  ExternalLink,
+  X,
+  ShieldCheck,
+} from 'lucide-react';
+import type { BotConfig } from './types/bot';
+import { createDefaultBot } from './data/defaultBot';
+import { Sidebar } from './components/Sidebar';
+import { BotEditor } from './components/BotEditor';
+import { ChatArea } from './components/ChatArea';
+import { LandingPage } from './components/LandingPage';
+import { PublicChatPage } from './components/PublicChatPage';
+import { AppBackground } from './components/AppBackground';
+import { createShareUrl, parseSharedBotFromHash } from './utils/shareLink';
+
+const STORAGE_KEY = 'amigo_bots_data_v1';
+
+export function App() {
+  const [sharedBot, setSharedBot] = useState<BotConfig | null>(() =>
+    parseSharedBotFromHash(window.location.hash)
+  );
+
+  const [bots, setBots] = useState<BotConfig[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed;
+        }
+      }
+    } catch {
+      return [createDefaultBot()];
+    }
+    return [createDefaultBot()];
+  });
+
+  const [showLanding, setShowLanding] = useState<boolean>(true);
+  const [activeBotId, setActiveBotId] = useState<string>(() => bots[0].id);
+  const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(true);
+  const [activeTab, setActiveTab] = useState<'chat' | 'builder'>('chat');
+
+  const [isPublishModalOpen, setIsPublishModalOpen] = useState<boolean>(false);
+  const [linkCopied, setLinkCopied] = useState<boolean>(false);
+
+  useEffect(() => {
+    const handleHashChange = () => {
+      setSharedBot(parseSharedBotFromHash(window.location.hash));
+    };
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, []);
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(bots));
+  }, [bots]);
+
+  const activeBot = bots.find((b) => b.id === activeBotId) || bots[0];
+
+  if (sharedBot) {
+    return (
+      <PublicChatPage
+        initialBot={sharedBot}
+        onSwitchToStudio={() => {
+          window.history.replaceState(
+            null,
+            '',
+            `${window.location.origin}${window.location.pathname}`
+          );
+          setSharedBot(null);
+          setShowLanding(true);
+        }}
+      />
+    );
+  }
+
+  const handleStartApp = (initialTab: 'chat' | 'builder') => {
+    setActiveTab(initialTab);
+    setShowLanding(false);
+  };
+
+  const handleCreateBot = () => {
+    const newBot = createDefaultBot(`amiGo #${bots.length + 1}`);
+    setBots((prev) => [...prev, newBot]);
+    setActiveBotId(newBot.id);
+    setActiveTab('builder');
+  };
+
+  const handleDeleteBot = (idToDelete: string) => {
+    if (bots.length <= 1) return;
+
+    const updatedBots = bots.filter((b) => b.id !== idToDelete);
+    setBots(updatedBots);
+
+    if (activeBotId === idToDelete) {
+      setActiveBotId(updatedBots[0].id);
+    }
+  };
+
+  const handleUpdateBot = (updatedBot: BotConfig) => {
+    setBots((prev) =>
+      prev.map((bot) => (bot.id === updatedBot.id ? updatedBot : bot))
+    );
+  };
+
+  const publishedClientUrl = createShareUrl(activeBot);
+
+  const handleCopyPublishLink = async () => {
+    await navigator.clipboard.writeText(publishedClientUrl);
+    setLinkCopied(true);
+    setTimeout(() => setLinkCopied(false), 2000);
+  };
+
+  if (showLanding) {
+    return <LandingPage onStart={handleStartApp} />;
+  }
+
+  return (
+    <div className="relative h-screen bg-[#090908] text-[#f3efe6] flex overflow-hidden selection:bg-[#dfc296]/30 selection:text-[#f7f4ee]">
+      <AppBackground variant="studio" />
+
+      <Sidebar
+        bots={bots}
+        activeBotId={activeBot.id}
+        isOpen={isSidebarOpen}
+        onToggle={() => setIsSidebarOpen((prev) => !prev)}
+        onSelectBot={(id) => setActiveBotId(id)}
+        onCreateBot={handleCreateBot}
+        onDeleteBot={handleDeleteBot}
+        onGoHome={() => setShowLanding(true)}
+      />
+
+      <main className="relative z-10 flex-1 flex flex-col min-w-0">
+        <header className="h-16 px-6 border-b border-white/10 bg-[#0d0c0b]/85 backdrop-blur-xl flex items-center justify-between gap-4 shrink-0">
+          <div className="min-w-0 flex items-center gap-3">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h1 className="text-base font-bold text-[#f7f4ee] truncate">
+                  {activeBot.botName}
+                </h1>
+                <span className="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#dfc296]/12 text-[#dfc296] border border-[#dfc296]/25">
+                  <Sparkles className="w-3 h-3" />
+                  {activeBot.model}
+                </span>
+              </div>
+              <p className="text-xs text-stone-400 truncate">
+                Компанія:{' '}
+                <span className="text-stone-300">
+                  {activeBot.knowledgeBase.companyName || 'Не вказано'}
+                </span>
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-1 bg-[#141311] p-1 rounded-xl border border-white/10 shadow-inner">
+              <button
+                onClick={() => setActiveTab('chat')}
+                className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-sm font-semibold transition-all duration-200 cursor-pointer ${
+                  activeTab === 'chat'
+                    ? 'bg-gradient-to-r from-[#ebd4b0] to-[#c7a36e] text-[#12110f] shadow-md shadow-[#dfc296]/15'
+                    : 'text-stone-400 hover:text-white hover:bg-white/5'
+                }`}
+              >
+                <MessageSquare className="w-4 h-4" />
+                <span className="hidden sm:inline">Тест чату</span>
+              </button>
+
+              <button
+                onClick={() => setActiveTab('builder')}
+                className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-sm font-semibold transition-all duration-200 cursor-pointer ${
+                  activeTab === 'builder'
+                    ? 'bg-gradient-to-r from-[#ebd4b0] to-[#c7a36e] text-[#12110f] shadow-md shadow-[#dfc296]/15'
+                    : 'text-stone-400 hover:text-white hover:bg-white/5'
+                }`}
+              >
+                <Settings2 className="w-4 h-4" />
+                <span className="hidden sm:inline">Конструктор та JSON</span>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setLinkCopied(false);
+                setIsPublishModalOpen(true);
+              }}
+              className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold bg-[#f3efe6] hover:bg-white text-[#12110f] shadow-lg shadow-black/30 hover:-translate-y-0.5 active:translate-y-0 transition-all duration-200 cursor-pointer"
+            >
+              <Globe className="w-4 h-4" />
+              <span>Опублікувати</span>
+            </button>
+          </div>
+        </header>
+
+        {activeTab === 'chat' ? (
+          <div className="flex-1 overflow-hidden flex flex-col">
+            <ChatArea
+              bot={activeBot}
+              onUpdateBot={handleUpdateBot}
+              onOpenSettings={() => setActiveTab('builder')}
+            />
+          </div>
+        ) : (
+          <div className="flex-1 overflow-y-auto p-6">
+            <BotEditor bot={activeBot} onUpdateBot={handleUpdateBot} />
+          </div>
+        )}
+      </main>
+
+      {isPublishModalOpen && (
+        <div
+          onClick={() => setIsPublishModalOpen(false)}
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg glass-card rounded-3xl p-6 space-y-5 animate-message-in"
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[#dfc296]/15 text-[#dfc296] border border-[#dfc296]/25 flex items-center justify-center">
+                  <Globe className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-base font-bold text-[#f7f4ee]">
+                      Клієнтський портал готовий
+                    </h2>
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#7fa885]/20 text-[#98b89c] border border-[#7fa885]/30">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#7fa885] animate-pulse" />
+                      Live
+                    </span>
+                  </div>
+                  <p className="text-xs text-stone-400 mt-0.5">
+                    Передайте це посилання клієнтам компанії «{activeBot.knowledgeBase.companyName || activeBot.botName}»
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setIsPublishModalOpen(false)}
+                className="p-1.5 rounded-lg text-stone-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-[#7fa885]/12 border border-[#7fa885]/25 text-xs text-[#c7dec9] leading-relaxed">
+              <ShieldCheck className="w-4 h-4 text-[#98b89c] shrink-0 mt-0.5" />
+              <span>
+                База знань запакована в посилання, а API-ключ ізольовано на сервері.
+                Клієнти зможуть спілкуватися з <strong>{activeBot.assistantPersonaName}</strong> одразу
+                без реєстрації та налаштувань.
+              </span>
+            </div>
+
+            <div className="space-y-2">
+              <label className="block text-xs font-medium text-stone-300">
+                Посилання на віртуального менеджера
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  readOnly
+                  value={publishedClientUrl}
+                  className="flex-1 bg-[#0e0d0c] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs font-mono text-[#dfc296] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={handleCopyPublishLink}
+                  className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#ebd4b0] to-[#c7a36e] hover:brightness-105 text-[#12110f] font-bold text-xs shrink-0 transition-all cursor-pointer"
+                >
+                  {linkCopied ? (
+                    <>
+                      <Check className="w-4 h-4" />
+                      <span>Скопійовано</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-4 h-4" />
+                      <span>Копіювати</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+
+            <div className="pt-3 border-t border-white/10 flex items-center justify-between">
+              <span className="text-xs text-stone-500">
+                Автоматично оновлюється при зміні JSON
+              </span>
+              <a
+                href={publishedClientUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="flex items-center gap-1.5 text-xs font-semibold text-[#dfc296] hover:text-[#f3efe6] transition-colors"
+              >
+                <span>Відкрити портал клієнта</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default App;

@@ -1,0 +1,122 @@
+@import "tailwindcss";
+
+@keyframes drumRoll {
+  0% {
+    opacity: 0;
+    transform: translateY(65%) scale(0.96);
+    filter: blur(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes messageIn {
+  0% {
+    opacity: 0;
+    transform: translateY(12px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes gradientShift {
+  0%, 100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+.animate-drum-roll {
+  animation: drumRoll 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-message-in {
+  animation: messageIn 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-gradient {
+  background-size: 200% 200%;
+  animation: gradientShift 6s ease infinite;
+}
+
+.bg-dot-matrix {
+  background-image: radial-gradient(rgba(235, 224, 206, 0.085) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+.bg-dot-fade {
+  -webkit-mask-image: radial-gradient(ellipse 75% 65% at 50% 42%, #000 15%, transparent 82%);
+  mask-image: radial-gradient(ellipse 75% 65% at 50% 42%, #000 15%, transparent 82%);
+}
+
+.bg-beams-hero {
+  background:
+    linear-gradient(118deg, transparent 22%, rgba(243, 239, 230, 0.024) 36%, transparent 50%),
+    linear-gradient(62deg, transparent 48%, rgba(216, 185, 138, 0.055) 62%, transparent 76%),
+    radial-gradient(ellipse 80% 45% at 50% -10%, rgba(216, 185, 138, 0.14), transparent 72%);
+}
+
+.bg-beams-studio {
+  background:
+    linear-gradient(122deg, transparent 18%, rgba(243, 239, 230, 0.016) 34%, transparent 52%),
+    radial-gradient(ellipse 75% 38% at 50% -12%, rgba(216, 185, 138, 0.09), transparent 70%);
+}
+
+.bg-noise {
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.drum-cylinder-mask {
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    rgba(0, 0, 0, 0.35) 18%,
+    #000 34%,
+    #000 66%,
+    rgba(0, 0, 0, 0.35) 82%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    rgba(0, 0, 0, 0.35) 18%,
+    #000 34%,
+    #000 66%,
+    rgba(0, 0, 0, 0.35) 82%,
+    transparent 100%
+  );
+}
+
+.glass-card {
+  background: rgba(19, 18, 16, 0.76);
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(235, 224, 206, 0.08);
+  box-shadow:
+    inset 0 1px 0 0 rgba(243, 239, 230, 0.08),
+    0 20px 40px -20px rgba(0, 0, 0, 0.85);
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(168, 162, 158, 0.22);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(216, 185, 138, 0.45);
+}

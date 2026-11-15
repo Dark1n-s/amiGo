@@ -1,0 +1,300 @@
+import { useState, useRef, useEffect } from 'react';
+import ReactMarkdown from 'react-markdown';
+import {
+  Send,
+  User,
+  RotateCcw,
+  AlertCircle,
+  Sparkles,
+} from 'lucide-react';
+import type { BotConfig, ChatMessage } from '../types/bot';
+import { sendMessageToGemini } from '../services/geminiApi';
+
+interface ChatAreaProps {
+  bot: BotConfig;
+  onUpdateBot: (updatedBot: BotConfig) => void;
+  onOpenSettings?: () => void;
+  isPublicMode?: boolean;
+}
+
+const QUICK_PROMPTS = [
+  'Розкажи, які послуги надає ваша компанія?',
+  'Скільки коштує розробка та які терміни?',
+  'Як з вами можна зв’язатися та який графік роботи?',
+];
+
+export function ChatArea({ bot, onUpdateBot }: ChatAreaProps) {
+  const [inputValue, setInputValue] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  const personaInitial =
+    bot.assistantPersonaName.trim().charAt(0).toUpperCase() || 'A';
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [bot.messages, isLoading]);
+
+  useEffect(() => {
+    setError(null);
+    setInputValue('');
+  }, [bot.id]);
+
+  const handleSendMessage = async (textToSend?: string) => {
+    const cleanText = (textToSend ?? inputValue).trim();
+    if (!cleanText || isLoading) return;
+
+    setError(null);
+    setInputValue('');
+
+    const userMessage: ChatMessage = {
+      id: crypto.randomUUID(),
+      role: 'user',
+      text: cleanText,
+      timestamp: new Date().toLocaleTimeString('uk-UA', {
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+    };
+
+    const updatedHistory = [...bot.messages, userMessage];
+
+    onUpdateBot({
+      ...bot,
+      messages: updatedHistory,
+    });
+
+    setIsLoading(true);
+
+    try {
+      const replyText = await sendMessageToGemini(
+        bot,
+        bot.messages,
+        cleanText
+      );
+
+      const modelMessage: ChatMessage = {
+        id: crypto.randomUUID(),
+        role: 'model',
+        text: replyText,
+        timestamp: new Date().toLocaleTimeString('uk-UA', {
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
+      };
+
+      onUpdateBot({
+        ...bot,
+        messages: [...updatedHistory, modelMessage],
+      });
+    } catch (err) {
+      const errorMessage =
+        err instanceof Error
+          ? err.message
+          : 'Не вдалося отримати відповідь від ШІ.';
+      setError(errorMessage);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleFormSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    handleSendMessage();
+  };
+
+  const handleClearHistory = () => {
+    setError(null);
+    onUpdateBot({
+      ...bot,
+      messages: [],
+    });
+  };
+
+  return (
+    <div className="flex-1 flex flex-col h-full max-w-4xl w-full mx-auto">
+      <div className="px-6 pt-4 pb-2 flex items-center justify-between">
+        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.04] border border-white/10 text-xs text-stone-300">
+          <span className="relative flex h-2 w-2">
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#7fa885] opacity-75" />
+            <span className="relative inline-flex rounded-full h-2 w-2 bg-[#7fa885]" />
+          </span>
+          <span>
+            Онлайн: <strong className="text-[#f7f4ee]">{bot.assistantPersonaName}</strong>
+          </span>
+        </div>
+
+        {bot.messages.length > 0 && (
+          <button
+            type="button"
+            onClick={handleClearHistory}
+            className="flex items-center gap-1.5 text-xs text-stone-400 hover:text-rose-400 px-2.5 py-1 rounded-lg hover:bg-rose-500/10 transition-all cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Очистити чат</span>
+          </button>
+        )}
+      </div>
+
+      <div className="flex-1 overflow-y-auto px-6 py-4 space-y-5">
+        <div className="flex items-start gap-3.5 animate-message-in">
+          <div className="w-9 h-9 rounded-xl bg-[#181714] border border-[#dfc296]/40 text-[#dfc296] font-extrabold text-sm flex items-center justify-center shrink-0 mt-0.5 shadow-md shadow-black/40">
+            {personaInitial}
+          </div>
+          <div className="glass-card rounded-2xl rounded-tl-sm px-4 py-3.5 max-w-[80%]">
+            <div className="text-xs font-semibold bg-gradient-to-r from-[#f3efe6] to-[#dfc296] bg-clip-text text-transparent mb-1">
+              {bot.assistantPersonaName}
+            </div>
+            <p className="text-sm text-stone-200 whitespace-pre-wrap leading-relaxed">
+              {bot.welcomeMessage}
+            </p>
+          </div>
+        </div>
+
+        {bot.messages.map((msg) => {
+          const isUser = msg.role === 'user';
+
+          return (
+            <div
+              key={msg.id}
+              className={`flex items-start gap-3.5 animate-message-in ${
+                isUser ? 'flex-row-reverse' : ''
+              }`}
+            >
+              {isUser ? (
+                <div className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 mt-0.5 bg-stone-900 border border-white/10 text-[#f3efe6]">
+                  <User className="w-4 h-4" />
+                </div>
+              ) : (
+                <div className="w-9 h-9 rounded-xl bg-[#181714] border border-[#dfc296]/40 text-[#dfc296] font-extrabold text-sm flex items-center justify-center shrink-0 mt-0.5 shadow-md shadow-black/40">
+                  {personaInitial}
+                </div>
+              )}
+
+              <div
+                className={`rounded-2xl px-4 py-3.5 max-w-[80%] ${
+                  isUser
+                    ? 'bg-gradient-to-br from-[#3d3427] via-[#2f281e] to-[#241f17] text-[#f7f4ee] rounded-tr-sm shadow-xl shadow-black/40 border border-[#dfc296]/30'
+                    : 'glass-card text-stone-200 rounded-tl-sm'
+                }`}
+              >
+                <div
+                  className={`flex items-center justify-between gap-4 text-[11px] mb-1.5 ${
+                    isUser
+                      ? 'text-[#dfc296]'
+                      : 'font-semibold bg-gradient-to-r from-[#f3efe6] to-[#dfc296] bg-clip-text text-transparent'
+                  }`}
+                >
+                  <span>{isUser ? 'Ви' : bot.assistantPersonaName}</span>
+                  <span className="text-stone-400/80 font-normal">
+                    {msg.timestamp}
+                  </span>
+                </div>
+
+                {isUser ? (
+                  <p className="text-sm whitespace-pre-wrap leading-relaxed">
+                    {msg.text}
+                  </p>
+                ) : (
+                  <div className="text-sm leading-relaxed">
+                    <ReactMarkdown
+                      components={{
+                        p: ({ children }) => (
+                          <p className="mb-2 last:mb-0">{children}</p>
+                        ),
+                        ul: ({ children }) => (
+                          <ul className="list-disc pl-5 space-y-1 my-2 marker:text-[#dfc296]">
+                            {children}
+                          </ul>
+                        ),
+                        ol: ({ children }) => (
+                          <ol className="list-decimal pl-5 space-y-1 my-2 marker:text-[#dfc296]">
+                            {children}
+                          </ol>
+                        ),
+                        li: ({ children }) => (
+                          <li className="leading-relaxed">{children}</li>
+                        ),
+                        strong: ({ children }) => (
+                          <strong className="font-semibold text-[#f7f4ee]">
+                            {children}
+                          </strong>
+                        ),
+                      }}
+                    >
+                      {msg.text}
+                    </ReactMarkdown>
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })}
+
+        {isLoading && (
+          <div className="flex items-start gap-3.5 animate-message-in">
+            <div className="w-9 h-9 rounded-xl bg-[#181714] border border-[#dfc296]/40 text-[#dfc296] font-extrabold text-sm flex items-center justify-center shrink-0 animate-pulse">
+              {personaInitial}
+            </div>
+            <div className="glass-card border-[#dfc296]/30 rounded-2xl rounded-tl-sm px-4 py-3.5 text-sm text-[#dfc296] flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-[#f3efe6] animate-bounce" />
+              <span className="w-2 h-2 rounded-full bg-[#dfc296] animate-bounce [animation-delay:150ms]" />
+              <span className="w-2 h-2 rounded-full bg-[#7fa885] animate-bounce [animation-delay:300ms]" />
+              <span className="ml-1.5 font-medium">
+                {bot.assistantPersonaName} формує відповідь...
+              </span>
+            </div>
+          </div>
+        )}
+
+        {error && (
+          <div className="p-3.5 rounded-2xl bg-rose-500/15 backdrop-blur-md border border-rose-500/30 flex items-start gap-2.5 text-sm text-rose-200 animate-message-in">
+            <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+            <span>{error}</span>
+          </div>
+        )}
+
+        <div ref={messagesEndRef} />
+      </div>
+
+      {bot.messages.length === 0 && (
+        <div className="px-6 pb-3 flex flex-wrap gap-2">
+          {QUICK_PROMPTS.map((prompt) => (
+            <button
+              key={prompt}
+              type="button"
+              onClick={() => handleSendMessage(prompt)}
+              disabled={isLoading}
+              className="flex items-center gap-1.5 text-xs bg-white/[0.04] hover:bg-[#dfc296]/15 text-stone-300 hover:text-white border border-white/10 hover:border-[#dfc296]/40 px-3.5 py-2 rounded-full shadow-sm hover:-translate-y-0.5 transition-all duration-200 cursor-pointer disabled:opacity-50"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[#dfc296]" />
+              <span>{prompt}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      <form
+        onSubmit={handleFormSubmit}
+        className="p-2.5 pl-4 mx-6 mb-5 glass-card focus-within:border-[#dfc296]/50 focus-within:shadow-lg focus-within:shadow-[#dfc296]/10 rounded-2xl flex items-center gap-3 transition-all duration-200"
+      >
+        <input
+          type="text"
+          value={inputValue}
+          onChange={(e) => setInputValue(e.target.value)}
+          disabled={isLoading}
+          placeholder={`Запитайте щось у ${bot.assistantPersonaName}...`}
+          className="flex-1 bg-transparent text-sm text-[#f7f4ee] placeholder-stone-500 focus:outline-none disabled:opacity-50"
+        />
+        <button
+          type="submit"
+          disabled={!inputValue.trim() || isLoading}
+          className="p-2.5 rounded-xl bg-gradient-to-r from-[#ebd4b0] to-[#c7a36e] hover:brightness-105 active:scale-95 disabled:from-stone-800 disabled:to-stone-800 disabled:text-stone-600 text-[#12110f] shadow-md shadow-[#dfc296]/15 disabled:shadow-none transition-all duration-200 cursor-pointer disabled:cursor-not-allowed"
+        >
+          <Send className="w-4 h-4" />
+        </button>
+      </form>
+    </div>
+  );
+}
