@@ -19,7 +19,13 @@ export async function publishBotToKv(bot: BotConfig): Promise<string> {
 export async function fetchPublicBotProfile(
   botId: string
 ): Promise<PublicBotProfile> {
-  const response = await fetch(`/api/bot?id=${encodeURIComponent(botId)}`);
+  const cleanId = botId.trim();
+  const response = await fetch(`/api/bot?id=${encodeURIComponent(cleanId)}`, {
+    cache: 'no-store',
+    headers: {
+      'X-Bot-Id': cleanId,
+    },
+  });
   const data = (await response.json()) as PublicBotProfile & { error?: string };
 
   if (!response.ok || !data.id) {
@@ -62,7 +68,7 @@ export async function sendPublicMessage(
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      botId,
+      botId: botId.trim(),
       history: history.map((m) => ({ role: m.role, text: m.text })),
       message: userMessage,
     }),

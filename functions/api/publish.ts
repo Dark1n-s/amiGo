@@ -27,6 +27,8 @@ interface PublishPayload {
   };
 }
 
+const VALID_ID_REGEX = /^[a-zA-Z0-9_-]{4,64}$/;
+
 function generateShortId(length = 6): string {
   const chars = 'abcdefghijkmnpqrstuvwxyz23456789';
   const bytes = new Uint8Array(length);
@@ -62,8 +64,8 @@ export async function onRequestPost(context: {
 
     const existingId =
       typeof rawBot.publishedId === 'string' &&
-      /^[a-z0-9]{6,12}\$/.test(rawBot.publishedId)
-        ? rawBot.publishedId
+      VALID_ID_REGEX.test(rawBot.publishedId.trim())
+        ? rawBot.publishedId.trim()
         : null;
 
     const botId = existingId || generateShortId(6);

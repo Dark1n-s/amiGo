@@ -6,6 +6,8 @@ interface Env {
   BOTS_KV: KVNamespaceLike;
 }
 
+const VALID_ID_REGEX = /^[a-zA-Z0-9_-]{4,64}$/;
+
 export async function onRequestGet(context: {
   request: Request;
   env: Env;
@@ -19,11 +21,18 @@ export async function onRequestGet(context: {
     }
 
     const url = new URL(context.request.url);
-    const id = url.searchParams.get('id')?.trim() || '';
+    const id = (
+      url.searchParams.get('id') ||
+      url.searchParams.get('bot') ||
+      context.request.headers.get('X-Bot-Id') ||
+      ''
+    ).trim();
 
-    if (!/^[a-z0-9]{6,12}\$/.test(id)) {
+    if (!VALID_ID_REGEX.test(id)) {
       return new Response(
-        JSON.stringify({ error: 'Невірний ідентифікатор бота.' }),
+        JSON.stringify({
+          error: `Невірний ідентифікатор бота (${id || 'порожній'}).`,
+        }),
         { status: 400, headers: { 'Content-Type': 'application/json' } }
       );
     }
