@@ -12,7 +12,10 @@
   if (!rawAttr) return;
 
   var botId = rawAttr;
-  if (rawAttr.indexOf('bot=') !== -1) {
+  if (rawAttr.indexOf('/c/') !== -1) {
+    var parts = rawAttr.split('/c/');
+    botId = (parts[1] || '').split(/[?#\/]/)[0] || rawAttr;
+  } else if (rawAttr.indexOf('bot=') !== -1) {
     try {
       var parsedAttrUrl = new URL(rawAttr, window.location.origin);
       botId = parsedAttrUrl.searchParams.get('bot') || rawAttr;
@@ -22,7 +25,7 @@
   var scriptUrl = new URL(scriptTag.src);
   var baseOrigin = scriptUrl.origin;
   var iframeSrc =
-    baseOrigin + '/?bot=' + encodeURIComponent(botId) + '&embed=1';
+    baseOrigin + '/c/' + encodeURIComponent(botId) + '?embed=1';
 
   var style = document.createElement('style');
   style.textContent = [

@@ -71,21 +71,17 @@ export function App() {
   const embedMode = isEmbedMode();
 
   if (publicBotId || embedMode) {
-    return (
-      <PublicChatPage
-        botId={publicBotId || ''}
-        onSwitchToStudio={() => {
-          window.history.replaceState(
-            null,
-            '',
-            `${window.location.origin}${window.location.pathname}`
-          );
-          setPublicBotId(null);
-          setShowLanding(true);
-        }}
-      />
-    );
-  }
+      return (
+        <PublicChatPage
+          botId={publicBotId || ''}
+          onSwitchToStudio={() => {
+            window.history.replaceState(null, '', '/');
+            setPublicBotId(null);
+            setShowLanding(true);
+          }}
+        />
+      );
+    }
 
   const handleStartApp = (initialTab: 'chat' | 'builder') => {
     setActiveTab(initialTab);
