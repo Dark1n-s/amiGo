@@ -45,11 +45,11 @@ function getShuffledApiKeys(env: Env): string[] {
   return keys;
 }
 
-function resolveModel(model?: string): string {
+function getModelFallbackChain(model?: string): string[] {
   if (model === 'gemini-3.8-pro' || model === 'gemini-2.5-pro') {
-    return 'gemini-3.8-pro';
+    return ['gemini-3.8-pro', 'gemini-3.8-flash', 'gemini-3.8-flash-lite'];
   }
-  return 'gemini-3.8-flash';
+  return ['gemini-3.8-flash', 'gemini-3.8-flash-lite'];
 }
 
 function buildSystemInstruction(bot: StoredBot): string {
@@ -130,7 +130,7 @@ export async function onRequestPost(context: {
       );
     }
 
-    const selectedModel = resolveModel(activeBot.model);
+    const modelChain = getModelFallbackChain(activeBot.model);
 
     const safeHistory = Array.isArray(body.history)
       ? body.history.slice(-12)
@@ -148,77 +148,93 @@ export async function onRequestPost(context: {
     ];
 
     const systemInstructionText = buildSystemInstruction(activeBot);
-    let lastErrorMessage = 'Усі ключі ШІ тимчасово перевантажені.';
-    let lastStatus = 502;
+    let lastErrorMessage = 'Усі моделі та ключі ШІ тимчасово перевантажені.';
+    let lastStatus = 503;
 
-    for (const apiKey of apiKeys) {
-      try {
-        const geminiResponse = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${selectedModel}:generateContent?key=${encodeURIComponent(
-            apiKey
-          )}`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              systemInstruction: {
-                parts: [{ text: systemInstructionText }],
-              },
-              contents,
-              generationConfig: {
-                temperature: 0.3,
-                maxOutputTokens: 800,
-              },
-            }),
+    for (const modelName of modelChain) {
+      for (const apiKey of apiKeys) {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 15000);
+
+        try {
+          const geminiResponse = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(
+              apiKey
+            )}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              signal: controller.signal,
+              body: JSON.stringify({
+                systemInstruction: {
+                  parts: [{ text: systemInstructionText }],
+                },
+                contents,
+                generationConfig: {
+                  temperature: 0.3,
+                  maxOutputTokens: 800,
+                },
+              }),
+            }
+          );
+
+          clearTimeout(timeoutId);
+
+          if (geminiResponse.ok) {
+            const data = (await geminiResponse.json()) as {
+              candidates?: Array<{
+                content?: { parts?: Array<{ text?: string }> };
+              }>;
+            };
+
+            const reply =
+              data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ||
+              'Вибачте, не вдалося сформувати відповідь.';
+
+            return new Response(JSON.stringify({ reply }), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            });
           }
-        );
 
-        if (geminiResponse.ok) {
-          const data = (await geminiResponse.json()) as {
-            candidates?: Array<{
-              content?: { parts?: Array<{ text?: string }> };
-            }>;
-          };
+          const errData = (await geminiResponse.json().catch(() => null)) as {
+            error?: { message?: string };
+          } | null;
 
-          const reply =
-            data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ||
-            'Вибачте, не вдалося сформувати відповідь.';
+          lastErrorMessage =
+            errData?.error?.message ||
+            `Помилка моделі ${modelName} (HTTP ${geminiResponse.status})`;
+          lastStatus =
+            geminiResponse.status === 429 || geminiResponse.status === 503
+              ? geminiResponse.status
+              : 502;
 
-          return new Response(JSON.stringify({ reply }), {
-            status: 200,
-            headers: { 'Content-Type': 'application/json' },
-          });
+          if (geminiResponse.status === 404) {
+            break;
+          }
+
+          const isRetryable =
+            geminiResponse.status === 429 ||
+            geminiResponse.status === 403 ||
+            geminiResponse.status >= 500;
+
+          if (!isRetryable) {
+            return new Response(JSON.stringify({ error: lastErrorMessage }), {
+              status: 400,
+              headers: { 'Content-Type': 'application/json' },
+            });
+          }
+        } catch {
+          clearTimeout(timeoutId);
+          lastErrorMessage = `Таймаут або мережевий збій моделі ${modelName}.`;
+          lastStatus = 503;
         }
-
-        const errData = (await geminiResponse.json().catch(() => null)) as {
-          error?: { message?: string };
-        } | null;
-
-        lastErrorMessage =
-          errData?.error?.message ||
-          `Помилка моделі ШІ (HTTP ${geminiResponse.status})`;
-        lastStatus = geminiResponse.status === 429 ? 429 : 502;
-
-        const isRetryable =
-          geminiResponse.status === 429 ||
-          geminiResponse.status === 403 ||
-          geminiResponse.status >= 500;
-
-        if (!isRetryable) {
-          return new Response(JSON.stringify({ error: lastErrorMessage }), {
-            status: 400,
-            headers: { 'Content-Type': 'application/json' },
-          });
-        }
-      } catch {
-        lastErrorMessage = 'Мережева помилка під час звернення до Gemini API.';
-        lastStatus = 502;
       }
     }
 
     return new Response(
       JSON.stringify({
-        error: `Сервіс тимчасово недоступний: ${lastErrorMessage}`,
+        error: `Сервіс тимчасово перевантажений: ${lastErrorMessage}`,
       }),
       {
         status: lastStatus,
