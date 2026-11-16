@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { isEmbedMode } from './utils/shareLink';
 import {
   MessageSquare,
   Settings2,
@@ -67,11 +68,12 @@ export function App() {
   }, [bots]);
 
   const activeBot = bots.find((b) => b.id === activeBotId) || bots[0];
+  const embedMode = isEmbedMode();
 
-  if (publicBotId) {
+  if (publicBotId || embedMode) {
     return (
       <PublicChatPage
-        botId={publicBotId}
+        botId={publicBotId || ''}
         onSwitchToStudio={() => {
           window.history.replaceState(
             null,

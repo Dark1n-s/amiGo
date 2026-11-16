@@ -8,8 +8,16 @@
 
   if (!scriptTag) return;
 
-  var botId = (scriptTag.getAttribute('data-amigo-bot') || '').trim();
-  if (!botId) return;
+  var rawAttr = (scriptTag.getAttribute('data-amigo-bot') || '').trim();
+  if (!rawAttr) return;
+
+  var botId = rawAttr;
+  if (rawAttr.indexOf('bot=') !== -1) {
+    try {
+      var parsedAttrUrl = new URL(rawAttr, window.location.origin);
+      botId = parsedAttrUrl.searchParams.get('bot') || rawAttr;
+    } catch (e) {}
+  }
 
   var scriptUrl = new URL(scriptTag.src);
   var baseOrigin = scriptUrl.origin;
@@ -112,7 +120,6 @@
         var iframe = document.createElement('iframe');
         iframe.src = iframeSrc;
         iframe.title = 'amiGo Консультант';
-        iframe.setAttribute('loading', 'lazy');
         box.appendChild(iframe);
         iframeLoaded = true;
       }
