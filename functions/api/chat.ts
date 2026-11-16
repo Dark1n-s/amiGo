@@ -72,13 +72,49 @@ function buildSystemInstruction(bot: StoredBot): string {
   ].join('\n\n');
 }
 
+function buildSuccessResponse(
+  reply: string,
+  provider: string,
+  model: string,
+  startedAt: number,
+  fallbackReason?: string
+): Response {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'X-AI-Provider': provider,
+    'X-AI-Model': model,
+    'X-AI-Latency-Ms': String(Date.now() - startedAt),
+  };
+
+  if (fallbackReason) {
+    headers['X-AI-Fallback-Reason'] = fallbackReason.slice(0, 180);
+  }
+
+  return new Response(
+    JSON.stringify({
+      reply,
+      meta: {
+        provider,
+        model,
+        latencyMs: Date.now() - startedAt,
+        fallbackReason: fallbackReason || null,
+      },
+    }),
+    {
+      status: 200,
+      headers,
+    }
+  );
+}
+
 async function tryGroqGeneration(
   groqKeys: string[],
   systemInstructionText: string,
   history: IncomingMessage[],
   userMessage: string
-): Promise<{ reply?: string; lastError?: string }> {
+): Promise<{ reply?: string; model?: string; lastError?: string }> {
   let lastError = 'Groq тимчасово недоступний.';
+  const groqModels = ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'];
 
   const messages = [
     { role: 'system', content: systemInstructionText },
@@ -89,53 +125,59 @@ async function tryGroqGeneration(
     { role: 'user', content: userMessage.slice(0, 2000) },
   ];
 
-  for (const apiKey of groqKeys) {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 10000);
+  for (const modelName of groqModels) {
+    for (const apiKey of groqKeys) {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 5000);
 
-    try {
-      const response = await fetch(
-        'https://api.groq.com/openai/v1/chat/completions',
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${apiKey}`,
-          },
-          signal: controller.signal,
-          body: JSON.stringify({
-            model: 'llama-3.3-70b-versatile',
-            messages,
-            temperature: 0.3,
-            max_tokens: 800,
-          }),
+      try {
+        const response = await fetch(
+          'https://api.groq.com/openai/v1/chat/completions',
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${apiKey}`,
+            },
+            signal: controller.signal,
+            body: JSON.stringify({
+              model: modelName,
+              messages,
+              temperature: 0.3,
+              max_tokens: 800,
+            }),
+          }
+        );
+
+        clearTimeout(timeoutId);
+
+        if (response.ok) {
+          const data = (await response.json()) as {
+            choices?: Array<{
+              message?: { content?: string };
+            }>;
+          };
+
+          const reply = data.choices?.[0]?.message?.content?.trim();
+          if (reply) {
+            return { reply, model: modelName };
+          }
         }
-      );
 
-      clearTimeout(timeoutId);
+        const errData = (await response.json().catch(() => null)) as {
+          error?: { message?: string };
+        } | null;
 
-      if (response.ok) {
-        const data = (await response.json()) as {
-          choices?: Array<{
-            message?: { content?: string };
-          }>;
-        };
+        lastError =
+          errData?.error?.message || `Groq HTTP ${response.status}`;
 
-        const reply = data.choices?.[0]?.message?.content?.trim();
-        if (reply) {
-          return { reply };
+        if (response.status === 401) {
+          return { lastError: 'Невірний ключ GROQ_API_KEYS (HTTP 401).' };
         }
+      } catch {
+        clearTimeout(timeoutId);
+        lastError = `Таймаут Groq (${modelName}) понад 5 с.`;
       }
-
-      const errData = (await response.json().catch(() => null)) as {
-        error?: { message?: string };
-      } | null;
-
-      lastError =
-        errData?.error?.message || `Помилка Groq (HTTP ${response.status})`;
-    } catch {
-      clearTimeout(timeoutId);
-      lastError = 'Таймаут або мережевий збій Groq API.';
     }
   }
 
@@ -190,7 +232,7 @@ async function tryGeminiModel(
 
   for (const apiKey of geminiKeys) {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 15000);
+    const timeoutId = setTimeout(() => controller.abort(), 12000);
 
     try {
       const geminiResponse = await fetch(
@@ -268,6 +310,8 @@ export async function onRequestPost(context: {
   request: Request;
   env: Env;
 }): Promise<Response> {
+  const startedAt = Date.now();
+
   try {
     const groqKeys = getShuffledKeys(
       context.env.GROQ_API_KEYS,
@@ -337,6 +381,7 @@ export async function onRequestPost(context: {
     const systemInstructionText = buildSystemInstruction(activeBot);
     let lastErrorMessage = 'Усі провайдери ШІ тимчасово перевантажені.';
     let lastStatus = 503;
+    let groqSkipReason = groqKeys.length === 0 ? 'GROQ_API_KEYS empty' : '';
 
     if (groqKeys.length > 0) {
       const groqResult = await tryGroqGeneration(
@@ -347,14 +392,17 @@ export async function onRequestPost(context: {
       );
 
       if (groqResult.reply) {
-        return new Response(JSON.stringify({ reply: groqResult.reply }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        });
+        return buildSuccessResponse(
+          groqResult.reply,
+          'groq',
+          groqResult.model || 'llama-3.3-70b-versatile',
+          startedAt
+        );
       }
 
       if (groqResult.lastError) {
         lastErrorMessage = groqResult.lastError;
+        groqSkipReason = groqResult.lastError;
       }
     }
 
@@ -386,10 +434,13 @@ export async function onRequestPost(context: {
         );
 
         if (result.reply) {
-          return new Response(JSON.stringify({ reply: result.reply }), {
-            status: 200,
-            headers: { 'Content-Type': 'application/json' },
-          });
+          return buildSuccessResponse(
+            result.reply,
+            'gemini',
+            modelName,
+            startedAt,
+            groqSkipReason
+          );
         }
 
         if (result.fatalError) {
@@ -418,10 +469,13 @@ export async function onRequestPost(context: {
         );
 
         if (result.reply) {
-          return new Response(JSON.stringify({ reply: result.reply }), {
-            status: 200,
-            headers: { 'Content-Type': 'application/json' },
-          });
+          return buildSuccessResponse(
+            result.reply,
+            'gemini',
+            fallbackModel,
+            startedAt,
+            groqSkipReason
+          );
         }
 
         if (result.fatalError) {
