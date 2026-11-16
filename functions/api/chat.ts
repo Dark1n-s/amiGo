@@ -5,6 +5,7 @@ interface KVNamespaceLike {
 interface Env {
   BOTS_KV?: KVNamespaceLike;
   GEMINI_API_KEY?: string;
+  GEMINI_API_KEYS?: string;
 }
 
 interface IncomingMessage {
@@ -25,6 +26,23 @@ interface StoredBot {
     faq: unknown[];
     customRules: string;
   };
+}
+
+function getShuffledApiKeys(env: Env): string[] {
+  const rawPool = env.GEMINI_API_KEYS || env.GEMINI_API_KEY || '';
+  const keys = rawPool
+    .split(',')
+    .map((k) => k.trim())
+    .filter((k) => k.length > 0);
+
+  for (let i = keys.length - 1; i > 0; i--) {
+    const randomBuffer = new Uint32Array(1);
+    crypto.getRandomValues(randomBuffer);
+    const j = randomBuffer[0] % (i + 1);
+    [keys[i], keys[j]] = [keys[j], keys[i]];
+  }
+
+  return keys;
 }
 
 function buildSystemInstruction(bot: StoredBot): string {
@@ -52,11 +70,11 @@ export async function onRequestPost(context: {
   env: Env;
 }): Promise<Response> {
   try {
-    const apiKey = context.env.GEMINI_API_KEY;
-    if (!apiKey) {
+    const apiKeys = getShuffledApiKeys(context.env);
+    if (apiKeys.length === 0) {
       return new Response(
         JSON.stringify({
-          error: 'Серверний ключ GEMINI_API_KEY не налаштовано.',
+          error: 'Серверні ключі GEMINI_API_KEYS не налаштовано.',
         }),
         { status: 500, headers: { 'Content-Type': 'application/json' } }
       );
@@ -126,53 +144,84 @@ export async function onRequestPost(context: {
       },
     ];
 
-    const geminiResponse = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${selectedModel}:generateContent?key=${encodeURIComponent(
-        apiKey
-      )}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          systemInstruction: {
-            parts: [{ text: buildSystemInstruction(activeBot) }],
-          },
-          contents,
-          generationConfig: {
-            temperature: 0.3,
-            maxOutputTokens: 800,
-          },
-        }),
-      }
-    );
+    const systemInstructionText = buildSystemInstruction(activeBot);
+    let lastErrorMessage = 'Усі ключі ШІ тимчасово перевантажені.';
+    let lastStatus = 502;
 
-    if (!geminiResponse.ok) {
-      const errData = (await geminiResponse.json().catch(() => null)) as {
-        error?: { message?: string };
-      } | null;
-      const message =
-        errData?.error?.message ||
-        `Помилка моделі ШІ (HTTP ${geminiResponse.status})`;
-      return new Response(JSON.stringify({ error: message }), {
-        status: 502,
-        headers: { 'Content-Type': 'application/json' },
-      });
+    for (const apiKey of apiKeys) {
+      try {
+        const geminiResponse = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${selectedModel}:generateContent?key=${encodeURIComponent(
+            apiKey
+          )}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              systemInstruction: {
+                parts: [{ text: systemInstructionText }],
+              },
+              contents,
+              generationConfig: {
+                temperature: 0.3,
+                maxOutputTokens: 800,
+              },
+            }),
+          }
+        );
+
+        if (geminiResponse.ok) {
+          const data = (await geminiResponse.json()) as {
+            candidates?: Array<{
+              content?: { parts?: Array<{ text?: string }> };
+            }>;
+          };
+
+          const reply =
+            data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ||
+            'Вибачте, не вдалося сформувати відповідь.';
+
+          return new Response(JSON.stringify({ reply }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+
+        const errData = (await geminiResponse.json().catch(() => null)) as {
+          error?: { message?: string };
+        } | null;
+
+        lastErrorMessage =
+          errData?.error?.message ||
+          `Помилка моделі ШІ (HTTP ${geminiResponse.status})`;
+        lastStatus = geminiResponse.status === 429 ? 429 : 502;
+
+        const isRetryable =
+          geminiResponse.status === 429 ||
+          geminiResponse.status === 403 ||
+          geminiResponse.status >= 500;
+
+        if (!isRetryable) {
+          return new Response(JSON.stringify({ error: lastErrorMessage }), {
+            status: 400,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+      } catch {
+        lastErrorMessage = 'Мережева помилка під час звернення до Gemini API.';
+        lastStatus = 502;
+      }
     }
 
-    const data = (await geminiResponse.json()) as {
-      candidates?: Array<{
-        content?: { parts?: Array<{ text?: string }> };
-      }>;
-    };
-
-    const reply =
-      data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ||
-      'Вибачте, не вдалося сформувати відповідь.';
-
-    return new Response(JSON.stringify({ reply }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    });
+    return new Response(
+      JSON.stringify({
+        error: `Сервіс тимчасово недоступний: ${lastErrorMessage}`,
+      }),
+      {
+        status: lastStatus,
+        headers: { 'Content-Type': 'application/json' },
+      }
+    );
   } catch {
     return new Response(
       JSON.stringify({ error: 'Внутрішня помилка сервера чату.' }),
