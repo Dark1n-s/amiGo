@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Building2, Clock, Sparkles, AlertCircle, Loader2 } from 'lucide-react';
 import type { ChatMessage, PublicBotProfile } from '../types/bot';
 import { fetchPublicBotProfile } from '../services/geminiApi';
+import { isEmbedMode } from '../utils/shareLink';
 import { ChatArea } from './ChatArea';
 import { AppBackground } from './AppBackground';
 
@@ -18,6 +19,7 @@ export function PublicChatPage({
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const embed = isEmbedMode();
 
   useEffect(() => {
     let isMounted = true;
@@ -62,25 +64,27 @@ export function PublicChatPage({
 
   if (loadError || !profile) {
     return (
-      <div className="relative h-screen bg-[#090908] text-[#f3efe6] flex items-center justify-center p-6">
+      <div className="relative h-screen bg-[#090908] text-[#f3efe6] flex items-center justify-center p-5">
         <AppBackground variant="studio" />
-        <div className="relative z-10 max-w-md w-full glass-card rounded-3xl p-7 text-center space-y-4">
-          <div className="w-12 h-12 rounded-2xl bg-rose-500/15 text-rose-400 border border-rose-400/25 flex items-center justify-center mx-auto">
-            <AlertCircle className="w-6 h-6" />
+        <div className="relative z-10 max-w-md w-full glass-card rounded-3xl p-6 text-center space-y-4">
+          <div className="w-11 h-11 rounded-2xl bg-rose-500/15 text-rose-400 border border-rose-400/25 flex items-center justify-center mx-auto">
+            <AlertCircle className="w-5 h-5" />
           </div>
-          <h1 className="text-lg font-bold text-[#f7f4ee]">
+          <h1 className="text-base font-bold text-[#f7f4ee]">
             Портал недоступний
           </h1>
-          <p className="text-sm text-stone-400 leading-relaxed">
+          <p className="text-xs text-stone-400 leading-relaxed">
             {loadError || 'Посилання недійсне або консультанта було видалено.'}
           </p>
-          <button
-            type="button"
-            onClick={onSwitchToStudio}
-            className="w-full py-3 rounded-xl bg-gradient-to-r from-[#ebd4b0] to-[#c7a36e] text-[#12110f] font-bold text-sm cursor-pointer"
-          >
-            Перейти на головну amiGo
-          </button>
+          {!embed && (
+            <button
+              type="button"
+              onClick={onSwitchToStudio}
+              className="w-full py-2.5 rounded-xl bg-gradient-to-r from-[#ebd4b0] to-[#c7a36e] text-[#12110f] font-bold text-xs cursor-pointer"
+            >
+              Перейти на головну amiGo
+            </button>
+          )}
         </div>
       </div>
     );
@@ -90,42 +94,50 @@ export function PublicChatPage({
     <div className="relative h-screen bg-[#090908] text-[#f3efe6] flex flex-col overflow-hidden selection:bg-[#dfc296]/30 selection:text-[#f7f4ee]">
       <AppBackground variant="studio" />
 
-      <header className="relative z-10 border-b border-white/10 bg-[#0d0c0b]/85 backdrop-blur-xl px-6 py-3.5 shrink-0">
-        <div className="max-w-4xl mx-auto flex items-center justify-between gap-4">
+      <header
+        className={`relative z-10 border-b border-white/10 bg-[#0d0c0b]/90 backdrop-blur-xl ${
+          embed ? 'px-4 py-3' : 'px-6 py-3.5'
+        } shrink-0`}
+      >
+        <div className="max-w-4xl mx-auto flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <div className="flex items-center gap-2.5">
-              <h1 className="text-base font-bold text-[#f7f4ee] truncate">
+            <div className="flex items-center gap-2">
+              <h1 className="text-sm sm:text-base font-bold text-[#f7f4ee] truncate">
                 {profile.companyName || profile.botName}
               </h1>
-              <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#dfc296]/15 text-[#dfc296] border border-[#dfc296]/25">
-                Консультант {profile.assistantPersonaName}
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-[#dfc296]/15 text-[#dfc296] border border-[#dfc296]/25 shrink-0">
+                {profile.assistantPersonaName}
               </span>
             </div>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-stone-400 mt-0.5">
-              {profile.industry && (
-                <span className="flex items-center gap-1 truncate">
-                  <Building2 className="w-3.5 h-3.5 text-[#dfc296]" />
-                  {profile.industry}
-                </span>
-              )}
-              {profile.workingHours && (
-                <span className="hidden md:flex items-center gap-1 truncate">
-                  <Clock className="w-3.5 h-3.5 text-[#98b89c]" />
-                  {profile.workingHours}
-                </span>
-              )}
-            </div>
+            {!embed && (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-stone-400 mt-0.5">
+                {profile.industry && (
+                  <span className="flex items-center gap-1 truncate">
+                    <Building2 className="w-3.5 h-3.5 text-[#dfc296]" />
+                    {profile.industry}
+                  </span>
+                )}
+                {profile.workingHours && (
+                  <span className="hidden md:flex items-center gap-1 truncate">
+                    <Clock className="w-3.5 h-3.5 text-[#98b89c]" />
+                    {profile.workingHours}
+                  </span>
+                )}
+              </div>
+            )}
           </div>
 
-          <button
-            type="button"
-            onClick={onSwitchToStudio}
-            className="flex items-center gap-1.5 text-xs font-medium px-3 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.1] text-stone-300 hover:text-white border border-white/10 transition-all shrink-0 cursor-pointer"
-          >
-            <Sparkles className="w-3.5 h-3.5 text-[#dfc296]" />
-            <span className="hidden sm:inline">Створено в amiGo</span>
-            <span className="sm:hidden">amiGo</span>
-          </button>
+          {!embed && (
+            <button
+              type="button"
+              onClick={onSwitchToStudio}
+              className="flex items-center gap-1.5 text-xs font-medium px-3 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.1] text-stone-300 hover:text-white border border-white/10 transition-all shrink-0 cursor-pointer"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[#dfc296]" />
+              <span className="hidden sm:inline">Створено в amiGo</span>
+              <span className="sm:hidden">amiGo</span>
+            </button>
+          )}
         </div>
       </header>
 
@@ -136,6 +148,7 @@ export function PublicChatPage({
           welcomeMessage={profile.welcomeMessage}
           messages={messages}
           onUpdateMessages={setMessages}
+          compact={embed}
         />
       </main>
     </div>

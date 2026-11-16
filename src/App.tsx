@@ -12,6 +12,7 @@ import {
   AlertTriangle,
   Loader2,
   RefreshCw,
+  Code2,
 } from 'lucide-react';
 import type { BotConfig } from './types/bot';
 import { createDefaultBot } from './data/defaultBot';
@@ -21,7 +22,11 @@ import { ChatArea } from './components/ChatArea';
 import { LandingPage } from './components/LandingPage';
 import { PublicChatPage } from './components/PublicChatPage';
 import { AppBackground } from './components/AppBackground';
-import { buildPublicBotUrl, getBotIdFromUrl } from './utils/shareLink';
+import {
+  buildEmbedWidgetCode,
+  buildPublicBotUrl,
+  getBotIdFromUrl,
+} from './utils/shareLink';
 import { publishBotToKv } from './services/geminiApi';
 
 const STORAGE_KEY = 'amigo_bots_data_v1';
@@ -55,6 +60,7 @@ export function App() {
   const [isPublishing, setIsPublishing] = useState<boolean>(false);
   const [publishError, setPublishError] = useState<string | null>(null);
   const [linkCopied, setLinkCopied] = useState<boolean>(false);
+  const [embedCopied, setEmbedCopied] = useState<boolean>(false);
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(bots));
@@ -112,6 +118,7 @@ export function App() {
     setIsPublishing(true);
     setPublishError(null);
     setLinkCopied(false);
+    setEmbedCopied(false);
 
     try {
       const assignedId = await publishBotToKv(botToPublish);
@@ -137,11 +144,22 @@ export function App() {
     ? buildPublicBotUrl(activeBot.publishedId)
     : '';
 
+  const embedWidgetCode = activeBot.publishedId
+    ? buildEmbedWidgetCode(activeBot.publishedId)
+    : '';
+
   const handleCopyPublishLink = async () => {
     if (!publishedClientUrl) return;
     await navigator.clipboard.writeText(publishedClientUrl);
     setLinkCopied(true);
     setTimeout(() => setLinkCopied(false), 2000);
+  };
+
+  const handleCopyEmbedCode = async () => {
+    if (!embedWidgetCode) return;
+    await navigator.clipboard.writeText(embedWidgetCode);
+    setEmbedCopied(true);
+    setTimeout(() => setEmbedCopied(false), 2000);
   };
 
   if (showLanding) {
@@ -249,7 +267,7 @@ export function App() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg glass-card rounded-3xl p-6 space-y-5 animate-message-in"
+            className="w-full max-w-lg glass-card rounded-3xl p-6 space-y-5 animate-message-in max-h-[90vh] overflow-y-auto"
           >
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
@@ -259,7 +277,7 @@ export function App() {
                 <div>
                   <div className="flex items-center gap-2">
                     <h2 className="text-base font-bold text-[#f7f4ee]">
-                      Клієнтський портал
+                      Клієнтський портал та віджет
                     </h2>
                     {!isPublishing && !publishError && publishedClientUrl && (
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#7fa885]/20 text-[#98b89c] border border-[#7fa885]/30">
@@ -269,7 +287,7 @@ export function App() {
                     )}
                   </div>
                   <p className="text-xs text-stone-400 mt-0.5">
-                    Коротке захищене посилання для «
+                    Інтеграція для «
                     {activeBot.knowledgeBase.companyName || activeBot.botName}»
                   </p>
                 </div>
@@ -287,8 +305,8 @@ export function App() {
             <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-[#7fa885]/12 border border-[#7fa885]/25 text-xs text-[#c7dec9] leading-relaxed">
               <ShieldCheck className="w-4 h-4 text-[#98b89c] shrink-0 mt-0.5" />
               <span>
-                База знань зберігається виключно на сервері. У посилання
-                передається лише короткий код — клієнт не бачить ваш JSON.
+                База знань зберігається виключно на сервері. У посилання та код
+                віджета передається лише короткий код — клієнт не бачить JSON.
               </span>
             </div>
 
@@ -296,8 +314,7 @@ export function App() {
               <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
               <span>
                 Переконайтеся, що в базі знань немає паролів, токенів чи закритих
-                персональних даних: будь-хто за цим посиланням може ставити
-                запитання консультанту.
+                персональних даних.
               </span>
             </div>
 
@@ -319,41 +336,78 @@ export function App() {
                 </button>
               </div>
             ) : (
-              <div className="space-y-2">
-                <label className="block text-xs font-medium text-stone-300">
-                  Посилання на віртуального менеджера
-                </label>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="text"
-                    readOnly
-                    value={publishedClientUrl}
-                    className="flex-1 bg-[#0e0d0c] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs font-mono text-[#dfc296] focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleCopyPublishLink}
-                    className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#ebd4b0] to-[#c7a36e] hover:brightness-105 text-[#12110f] font-bold text-xs shrink-0 transition-all cursor-pointer"
-                  >
-                    {linkCopied ? (
-                      <>
-                        <Check className="w-4 h-4" />
-                        <span>Скопійовано</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-4 h-4" />
-                        <span>Копіювати</span>
-                      </>
-                    )}
-                  </button>
+              <div className="space-y-4">
+                <div className="space-y-2">
+                  <label className="block text-xs font-medium text-stone-300">
+                    1. Пряме посилання на чат (для соцмереж та месенджерів)
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      readOnly
+                      value={publishedClientUrl}
+                      className="flex-1 bg-[#0e0d0c] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs font-mono text-[#dfc296] focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleCopyPublishLink}
+                      className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#ebd4b0] to-[#c7a36e] hover:brightness-105 text-[#12110f] font-bold text-xs shrink-0 transition-all cursor-pointer"
+                    >
+                      {linkCopied ? (
+                        <>
+                          <Check className="w-4 h-4" />
+                          <span>Готово</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-4 h-4" />
+                          <span>Копіювати</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <label className="flex items-center gap-1.5 text-xs font-medium text-stone-300">
+                    <Code2 className="w-3.5 h-3.5 text-[#dfc296]" />
+                    <span>
+                      2. Віджет для сайту (вставте перед закриваючим тегом{' '}
+                      <code className="text-[#dfc296]">&lt;/body&gt;</code>)
+                    </span>
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      readOnly
+                      value={embedWidgetCode}
+                      className="flex-1 bg-[#0e0d0c] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs font-mono text-[#98b89c] focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleCopyEmbedCode}
+                      className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-[#f7f4ee] border border-white/15 font-bold text-xs shrink-0 transition-all cursor-pointer"
+                    >
+                      {embedCopied ? (
+                        <>
+                          <Check className="w-4 h-4 text-[#98b89c]" />
+                          <span>Готово</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-4 h-4" />
+                          <span>Код</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
                 </div>
               </div>
             )}
 
             <div className="pt-3 border-t border-white/10 flex items-center justify-between">
               <span className="text-xs text-stone-500">
-                Посилання залишається незмінним при оновленні
+                Зміни в конструкторі оновлюються миттєво
               </span>
               {publishedClientUrl && (
                 <a
