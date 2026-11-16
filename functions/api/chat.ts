@@ -45,6 +45,13 @@ function getShuffledApiKeys(env: Env): string[] {
   return keys;
 }
 
+function resolveModel(model?: string): string {
+  if (model === 'gemini-3.8-pro' || model === 'gemini-2.5-pro') {
+    return 'gemini-3.8-pro';
+  }
+  return 'gemini-3.8-flash';
+}
+
 function buildSystemInstruction(bot: StoredBot): string {
   const toneMap: Record<string, string> = {
     friendly: 'Спілкуйся тепло, ввічливо та доброзичливо.',
@@ -123,11 +130,7 @@ export async function onRequestPost(context: {
       );
     }
 
-    const allowedModels = ['gemini-2.5-flash', 'gemini-2.5-pro'];
-    const selectedModel =
-      activeBot.model && allowedModels.includes(activeBot.model)
-        ? activeBot.model
-        : 'gemini-2.5-flash';
+    const selectedModel = resolveModel(activeBot.model);
 
     const safeHistory = Array.isArray(body.history)
       ? body.history.slice(-12)

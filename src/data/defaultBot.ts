@@ -8,7 +8,7 @@ export function createDefaultBot(customName?: string): BotConfig {
     tone: 'friendly',
     welcomeMessage:
       'Вітаю! Я віртуальний консультант. Підкажу по послугах, вартості та термінах виконання. Що вас цікавить?',
-    model: 'gemini-2.5-flash',
+    model: 'gemini-3.8-flash',
     knowledgeBase: {
       companyName: 'Finita Studio',
       industry: 'Веб-розробка та дизайн',

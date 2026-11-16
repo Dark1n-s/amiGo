@@ -40,6 +40,13 @@ function generateShortId(length = 6): string {
   return result;
 }
 
+function normalizeModel(model?: string): string {
+  if (model === 'gemini-3.8-pro' || model === 'gemini-2.5-pro') {
+    return 'gemini-3.8-pro';
+  }
+  return 'gemini-3.8-flash';
+}
+
 export async function onRequestPost(context: {
   request: Request;
   env: Env;
@@ -82,10 +89,7 @@ export async function onRequestPost(context: {
       welcomeMessage: String(
         rawBot.welcomeMessage || 'Вітаю! Чим можу допомогти?'
       ).slice(0, 500),
-      model:
-        rawBot.model === 'gemini-2.5-pro'
-          ? 'gemini-2.5-pro'
-          : 'gemini-2.5-flash',
+      model: normalizeModel(rawBot.model),
       knowledgeBase: {
         companyName: String(rawBot.knowledgeBase.companyName || '').slice(
           0,
