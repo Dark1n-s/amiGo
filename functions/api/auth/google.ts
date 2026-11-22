@@ -1,7 +1,7 @@
 import {
   buildSessionCookie,
   createSessionToken,
-} from '../utils/session'
+} from '../../utils/session'
 
 interface D1PreparedStatementLike {
   bind: (...values: unknown[]) => D1PreparedStatementLike;
