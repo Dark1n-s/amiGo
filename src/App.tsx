@@ -15,6 +15,7 @@ import {
   Loader2,
   RefreshCw,
   Code2,
+  MessagesSquare,
 } from 'lucide-react';
 import type { BotConfig } from './types/bot';
 import { createDefaultBot } from './data/defaultBot';
@@ -29,7 +30,12 @@ import {
   buildPublicBotUrl,
   getBotIdFromUrl,
 } from './utils/shareLink';
-import { publishBotToKv } from './services/geminiApi';
+import {
+  fetchManagerConversations,
+  publishBotToKv,
+} from './services/geminiApi';
+import { LiveInboxModal } from './components/LiveInboxModal';
+import type { ConversationRecord } from './types/conversations';
 
 const STORAGE_KEY = 'amigo_bots_data_v1';
 
@@ -60,6 +66,21 @@ function normalizeBotsList(rawList: Partial<BotConfig>[]): BotConfig[] {
   });
 }
 
+function sortConversations(
+  conversations: ConversationRecord[]
+): ConversationRecord[] {
+  const priority: Record<ConversationRecord['status'], number> = {
+    needs_human: 0,
+    human_active: 1,
+    bot: 2,
+  };
+  return [...conversations].sort(
+    (first, second) =>
+      priority[first.status] - priority[second.status] ||
+      second.updated_at - first.updated_at
+  );
+}
+
 export function App() {
   const [publicBotId, setPublicBotId] = useState<string | null>(() =>
     getBotIdFromUrl()
@@ -86,6 +107,10 @@ export function App() {
   const [activeTab, setActiveTab] = useState<'chat' | 'builder'>('chat');
 
   const [isPublishModalOpen, setIsPublishModalOpen] = useState<boolean>(false);
+  const [botPendingDelete, setBotPendingDelete] = useState<BotConfig | null>(
+    null
+  );
+  const [deleteConfirmName, setDeleteConfirmName] = useState<string>('');
   const [isPublishing, setIsPublishing] = useState<boolean>(false);
   const [publishError, setPublishError] = useState<string | null>(null);
   const [linkCopied, setLinkCopied] = useState<boolean>(false);
@@ -96,6 +121,9 @@ export function App() {
     email: string;
   } | null>(null);
   const [authLoading, setAuthLoading] = useState<boolean>(true);
+  const [conversations, setConversations] = useState<ConversationRecord[]>([]);
+  const [isInboxOpen, setIsInboxOpen] = useState(false);
+  const [inboxError, setInboxError] = useState<string | null>(null);
 
   const loadUserBots = async () => {
     try {
@@ -142,9 +170,71 @@ export function App() {
     })();
   }, []);
 
+  useEffect(() => {
+    if (!currentUser) return;
+
+    let isMounted = true;
+    let isLoadingConversations = false;
+    const loadConversations = async () => {
+      if (isLoadingConversations) return;
+      isLoadingConversations = true;
+      try {
+        const loaded = await fetchManagerConversations();
+        if (isMounted) {
+          setConversations((previous) => {
+            const previousById = new Map(
+              previous.map((conversation) => [conversation.id, conversation])
+            );
+            return sortConversations(
+              loaded.map((conversation) => {
+                const current = previousById.get(conversation.id);
+                return current && current.updated_at > conversation.updated_at
+                  ? current
+                  : conversation;
+              })
+            );
+          });
+          setInboxError(null);
+        }
+      } catch (err) {
+        if (isMounted) {
+          setInboxError(
+            err instanceof Error
+              ? err.message
+              : 'Не вдалося завантажити діалоги.'
+          );
+        }
+      } finally {
+        isLoadingConversations = false;
+      }
+    };
+
+    void loadConversations();
+    const intervalId = window.setInterval(
+      () => void loadConversations(),
+      5000
+    );
+    return () => {
+      isMounted = false;
+      window.clearInterval(intervalId);
+    };
+  }, [currentUser]);
+
   const safeBots = bots.length > 0 ? bots : [createDefaultBot()];
   const activeBot = safeBots.find((b) => b.id === activeBotId) || safeBots[0];
   const embedMode = isEmbedMode();
+  const escalationCounts = conversations.reduce<Record<string, number>>(
+    (counts, conversation) => {
+      if (conversation.status === 'needs_human') {
+        counts[conversation.bot_id] = (counts[conversation.bot_id] || 0) + 1;
+      }
+      return counts;
+    },
+    {}
+  );
+  const needsHumanCount = conversations.filter(
+    (conversation) => conversation.status === 'needs_human'
+  ).length;
 
   if (publicBotId || embedMode) {
     return (
@@ -185,6 +275,21 @@ export function App() {
     setActiveTab('builder');
   };
 
+  const handleConversationUpdate = (updated: ConversationRecord) => {
+    setConversations((previous) => {
+      const exists = previous.some(
+        (conversation) => conversation.id === updated.id
+      );
+      return sortConversations(
+        exists
+          ? previous.map((conversation) =>
+              conversation.id === updated.id ? updated : conversation
+            )
+          : [updated, ...previous]
+      );
+    });
+  };
+
   const handleDeleteCloudBot = async (publishedId: string) => {
     try {
       await fetch(`/api/my-bots?id=${encodeURIComponent(publishedId)}`, {
@@ -198,21 +303,43 @@ export function App() {
   const handleDeleteBot = (idToDelete: string) => {
     if (safeBots.length <= 1) return;
 
-    const targetIndex = safeBots.findIndex((b) => b.id === idToDelete);
-    const targetBot = targetIndex !== -1 ? safeBots[targetIndex] : undefined;
+    const targetBot = safeBots.find((bot) => bot.id === idToDelete);
+    if (!targetBot) return;
 
-    if (currentUser && targetBot?.publishedId) {
-      void handleDeleteCloudBot(targetBot.publishedId);
+    setBotPendingDelete(targetBot);
+    setDeleteConfirmName('');
+  };
+
+  const handleConfirmDeleteBot = () => {
+    if (
+      !botPendingDelete ||
+      safeBots.length <= 1 ||
+      deleteConfirmName.trim() !== botPendingDelete.botName.trim()
+    ) {
+      return;
     }
 
-    const filtered = safeBots.filter((b) => b.id !== idToDelete);
+    const targetIndex = safeBots.findIndex(
+      (bot) => bot.id === botPendingDelete.id
+    );
+    if (targetIndex === -1) {
+      setBotPendingDelete(null);
+      setDeleteConfirmName('');
+      return;
+    }
+
+    if (currentUser && botPendingDelete.publishedId) {
+      void handleDeleteCloudBot(botPendingDelete.publishedId);
+    }
+
+    const filtered = safeBots.filter((bot) => bot.id !== botPendingDelete.id);
     const updatedBots = filtered.length > 0 ? filtered : [createDefaultBot()];
 
     setBots(updatedBots);
 
     if (
-      activeBotId === idToDelete ||
-      !updatedBots.some((b) => b.id === activeBotId)
+      activeBotId === botPendingDelete.id ||
+      !updatedBots.some((bot) => bot.id === activeBotId)
     ) {
       const nextIndex = Math.min(
         Math.max(targetIndex, 0),
@@ -220,6 +347,14 @@ export function App() {
       );
       setActiveBotId(updatedBots[nextIndex].id);
     }
+
+    setBotPendingDelete(null);
+    setDeleteConfirmName('');
+  };
+
+  const handleCancelDeleteBot = () => {
+    setBotPendingDelete(null);
+    setDeleteConfirmName('');
   };
 
   const handleUpdateBot = (updatedBot: BotConfig) => {
@@ -237,6 +372,9 @@ export function App() {
     } finally {
       const fallbackBot = createDefaultBot();
       setCurrentUser(null);
+      setConversations([]);
+      setIsInboxOpen(false);
+      setInboxError(null);
       setBots([fallbackBot]);
       setActiveBotId(fallbackBot.id);
     }
@@ -300,6 +438,7 @@ export function App() {
 
       <Sidebar
         bots={safeBots}
+        escalationCounts={escalationCounts}
         activeBotId={activeBot.id}
         isOpen={isSidebarOpen}
         onToggle={() => setIsSidebarOpen((prev) => !prev)}
@@ -358,6 +497,22 @@ export function App() {
               </button>
             </div>
 
+            {currentUser && (
+              <button
+                type="button"
+                onClick={() => setIsInboxOpen(true)}
+                className="relative flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-semibold text-stone-200 bg-white/[0.04] hover:bg-white/10 border border-white/10 transition-colors cursor-pointer"
+              >
+                <MessagesSquare className="w-4 h-4 text-[#dfc296]" />
+                <span className="hidden lg:inline">Діалоги клієнтів</span>
+                {needsHumanCount > 0 && (
+                  <span className="min-w-5 h-5 px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center">
+                    {needsHumanCount}
+                  </span>
+                )}
+              </button>
+            )}
+
             <button
               type="button"
               onClick={handleOpenPublishModal}
@@ -414,6 +569,15 @@ export function App() {
         )}
       </main>
 
+      {isInboxOpen && currentUser && (
+        <LiveInboxModal
+          bots={safeBots}
+          conversations={conversations}
+          error={inboxError}
+          onClose={() => setIsInboxOpen(false)}
+          onConversationUpdate={handleConversationUpdate}
+        />
+      )}
       {isPublishModalOpen && (
         <div
           onClick={() => setIsPublishModalOpen(false)}
@@ -574,6 +738,84 @@ export function App() {
                   <ExternalLink className="w-3.5 h-3.5" />
                 </a>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+      {botPendingDelete && (
+        <div
+          onClick={handleCancelDeleteBot}
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4"
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-bot-title"
+            onClick={(event) => event.stopPropagation()}
+            className="w-full max-w-lg glass-card rounded-3xl p-6 space-y-5 animate-message-in max-h-[90vh] overflow-y-auto"
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-rose-500/15 text-rose-300 border border-rose-400/25 flex items-center justify-center">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <h2
+                id="delete-bot-title"
+                className="text-base font-bold text-[#f7f4ee]"
+              >
+                Видалити бота назавжди?
+              </h2>
+            </div>
+
+            <p className="text-sm text-stone-300 leading-relaxed">
+              Цю дію неможливо скасувати. Буде назавжди видалено конфігурацію
+              бота, базу знань, публічне посилання на чат і вбудований віджет.
+            </p>
+
+            <div className="p-3.5 rounded-2xl bg-[#dfc296]/10 border border-[#dfc296]/20">
+              <span className="block text-xs text-stone-400 mb-1">
+                Назва бота
+              </span>
+              <span className="text-sm font-semibold text-[#dfc296] break-words">
+                {botPendingDelete.botName}
+              </span>
+            </div>
+
+            <div className="space-y-2">
+              <label
+                htmlFor="delete-bot-confirm-name"
+                className="block text-xs font-medium text-stone-300"
+              >
+                Введіть точну назву бота для підтвердження
+              </label>
+              <input
+                id="delete-bot-confirm-name"
+                type="text"
+                autoComplete="off"
+                value={deleteConfirmName}
+                onChange={(event) => setDeleteConfirmName(event.target.value)}
+                placeholder={botPendingDelete.botName}
+                className="w-full bg-[#0e0d0c] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-[#f7f4ee] placeholder:text-stone-600 focus:outline-none focus:border-[#dfc296]/50"
+              />
+            </div>
+
+            <div className="flex justify-end gap-3 pt-1">
+              <button
+                type="button"
+                onClick={handleCancelDeleteBot}
+                className="px-4 py-2 rounded-xl text-sm font-semibold text-stone-300 bg-white/8 hover:bg-white/15 border border-white/10 transition-colors cursor-pointer"
+              >
+                Скасувати
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDeleteBot}
+                disabled={
+                  deleteConfirmName.trim() !== botPendingDelete.botName.trim()
+                }
+                className="px-4 py-2 rounded-xl text-sm font-bold text-white bg-rose-600 hover:bg-rose-500 disabled:bg-rose-950/60 disabled:text-rose-200/50 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              >
+                Видалити назавжди
+              </button>
             </div>
           </div>
         </div>

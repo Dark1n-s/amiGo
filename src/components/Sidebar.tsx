@@ -3,6 +3,7 @@ import type { BotConfig } from '../types/bot';
 
 interface SidebarProps {
   bots: BotConfig[];
+  escalationCounts: Record<string, number>;
   activeBotId: string;
   isOpen: boolean;
   onToggle: () => void;
@@ -14,6 +15,7 @@ interface SidebarProps {
 
 export function Sidebar({
   bots,
+  escalationCounts,
   activeBotId,
   isOpen,
   onToggle,
@@ -81,13 +83,17 @@ export function Sidebar({
 
         {bots.map((bot) => {
           const isActive = bot.id === activeBotId;
+          const escalationCount =
+            escalationCounts[bot.publishedId || bot.id] ||
+            escalationCounts[bot.id] ||
+            0;
 
           return (
             <div
               key={bot.id}
               onClick={() => onSelectBot(bot.id)}
               title={bot.botName}
-              className={`group flex items-center justify-between rounded-xl px-2.5 py-2.5 cursor-pointer transition-all duration-200 ${
+              className={`group relative flex items-center justify-between rounded-xl px-2.5 py-2.5 cursor-pointer transition-all duration-200 ${
                 isActive
                   ? 'bg-gradient-to-r from-[#dfc296]/12 via-white/[0.03] to-transparent text-[#f7f4ee] border border-[#dfc296]/35 shadow-md shadow-black/40'
                   : 'text-stone-400 hover:bg-white/5 hover:text-stone-100 border border-transparent hover:translate-x-0.5'
@@ -115,6 +121,30 @@ export function Sidebar({
                   </div>
                 )}
               </div>
+
+              {escalationCount > 0 && (
+                <span
+                  title="Потрібна реальна людина"
+                  aria-label={`Потрібна реальна людина: ${escalationCount}`}
+                  className={`${
+                    isOpen
+                      ? 'relative flex items-center gap-1 px-1.5 py-1'
+                      : 'absolute top-0 right-0 flex items-center justify-center min-w-4 h-4 px-0.5'
+                  } rounded-full bg-amber-500/15 border border-amber-400/25 text-[10px] font-bold text-amber-200 shrink-0`}
+                >
+                  {isOpen ? (
+                    <>
+                      <span className="relative flex w-2 h-2">
+                        <span className="absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75 animate-ping" />
+                        <span className="relative inline-flex w-2 h-2 rounded-full bg-amber-300" />
+                      </span>
+                      <span>{escalationCount}</span>
+                    </>
+                  ) : (
+                    <span>{escalationCount}</span>
+                  )}
+                </span>
+              )}
 
               {isOpen && bots.length > 1 && (
                 <button

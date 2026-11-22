@@ -1,14 +1,49 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Building2, Clock, Sparkles, AlertCircle, Loader2 } from 'lucide-react';
 import type { ChatMessage, PublicBotProfile } from '../types/bot';
-import { fetchPublicBotProfile } from '../services/geminiApi';
+import { fetchPublicBotProfile, fetchPublicConversation } from '../services/geminiApi';
 import { isEmbedMode } from '../utils/shareLink';
 import { ChatArea } from './ChatArea';
 import { AppBackground } from './AppBackground';
+import type {
+  ConversationMessage,
+  ConversationStatus,
+} from '../types/conversations';
 
 interface PublicChatPageProps {
   botId: string;
   onSwitchToStudio: () => void;
+}
+
+function getVisitorSessionId(botId: string): string {
+  const storageKey = `amigo_visitor_session_${botId}`;
+  try {
+    const existing = localStorage.getItem(storageKey);
+    if (existing) return existing;
+
+    const sessionId = crypto.randomUUID();
+    localStorage.setItem(storageKey, sessionId);
+    return sessionId;
+  } catch {
+    return crypto.randomUUID();
+  }
+}
+
+function toChatMessages(messages: ConversationMessage[]): ChatMessage[] {
+  return messages.map((message) => ({
+    id: message.id,
+    role:
+      message.role === 'user'
+        ? 'user'
+        : message.role === 'manager'
+        ? 'manager'
+        : 'model',
+    text: message.text,
+    timestamp: new Date(message.timestamp).toLocaleTimeString('uk-UA', {
+      hour: '2-digit',
+      minute: '2-digit',
+    }),
+  }));
 }
 
 export function PublicChatPage({
@@ -19,6 +54,11 @@ export function PublicChatPage({
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [chatStatus, setChatStatus] = useState<ConversationStatus>('bot');
+  const [conversationError, setConversationError] = useState<string | null>(
+    null
+  );
+  const visitorSessionId = useMemo(() => getVisitorSessionId(botId), [botId]);
   const embed = isEmbedMode();
 
   useEffect(() => {
@@ -49,6 +89,60 @@ export function PublicChatPage({
       isMounted = false;
     };
   }, [botId]);
+
+  useEffect(() => {
+    if (!profile) return;
+
+    let isMounted = true;
+    let isSyncing = false;
+    const syncConversation = async () => {
+      if (isSyncing) return;
+      isSyncing = true;
+      try {
+        const result = await fetchPublicConversation(
+          profile.id,
+          visitorSessionId
+        );
+        if (isMounted) {
+          const syncedMessages = toChatMessages(result.messages);
+          setMessages((previous) =>
+            previous.length === syncedMessages.length &&
+            previous.every(
+              (message, index) =>
+                message.id === syncedMessages[index].id &&
+                message.role === syncedMessages[index].role &&
+                message.text === syncedMessages[index].text
+            )
+              ? previous
+              : syncedMessages
+          );
+          setChatStatus(result.status);
+          setConversationError(null);
+        }
+      } catch (err) {
+        if (isMounted) {
+          setConversationError(
+            err instanceof Error
+              ? err.message
+              : 'Не вдалося оновити стан розмови.'
+          );
+        }
+      } finally {
+        isSyncing = false;
+      }
+    };
+
+    void syncConversation();
+    const intervalId =
+      chatStatus === 'bot'
+        ? undefined
+        : window.setInterval(() => void syncConversation(), 3000);
+
+    return () => {
+      isMounted = false;
+      if (intervalId !== undefined) window.clearInterval(intervalId);
+    };
+  }, [profile, visitorSessionId, chatStatus]);
 
   if (isLoading) {
     return (
@@ -144,11 +238,15 @@ export function PublicChatPage({
       <main className="relative z-10 flex-1 overflow-hidden flex flex-col">
         <ChatArea
           publicBotId={profile.id}
+          publicSessionId={visitorSessionId}
           personaName={profile.assistantPersonaName}
           welcomeMessage={profile.welcomeMessage}
           messages={messages}
           onUpdateMessages={setMessages}
           compact={embed}
+          chatStatus={chatStatus}
+          onChatStatusChange={setChatStatus}
+          statusError={conversationError}
         />
       </main>
     </div>

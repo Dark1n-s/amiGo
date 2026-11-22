@@ -6,18 +6,31 @@ import {
   RotateCcw,
   AlertCircle,
   Sparkles,
+  Headset,
 } from 'lucide-react';
 import type { BotConfig, ChatMessage } from '../types/bot';
-import { sendPublicMessage, sendStudioMessage } from '../services/geminiApi';
+import {
+  requestPublicManager,
+  sendPublicMessage,
+  sendStudioMessage,
+} from '../services/geminiApi';
+import type {
+  ConversationMessage,
+  ConversationStatus,
+} from '../types/conversations';
 
 interface ChatAreaProps {
   publicBotId?: string;
+  publicSessionId?: string;
   studioBot?: BotConfig;
   personaName: string;
   welcomeMessage: string;
   messages: ChatMessage[];
   onUpdateMessages: (messages: ChatMessage[]) => void;
   compact?: boolean;
+  chatStatus?: ConversationStatus;
+  onChatStatusChange?: (status: ConversationStatus) => void;
+  statusError?: string | null;
 }
 
 const QUICK_PROMPTS = [
@@ -28,16 +41,21 @@ const QUICK_PROMPTS = [
 
 export function ChatArea({
   publicBotId,
+  publicSessionId,
   studioBot,
   personaName,
   welcomeMessage,
   messages,
   onUpdateMessages,
   compact = false,
+  chatStatus = 'bot',
+  onChatStatusChange,
+  statusError,
 }: ChatAreaProps) {
   const [inputValue, setInputValue] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [isRequestingManager, setIsRequestingManager] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const personaInitial = personaName.trim().charAt(0).toUpperCase() || 'A';
@@ -73,14 +91,29 @@ export function ChatArea({
     setIsLoading(true);
 
     try {
-      const replyText = publicBotId
-        ? await sendPublicMessage(publicBotId, messages, cleanText)
-        : studioBot
-        ? await sendStudioMessage(studioBot, messages, cleanText)
-        : 'Помилка конфігурації чату.';
+      let replyText = '';
+      let replyId: string | undefined;
+
+      if (publicBotId && publicSessionId) {
+        const result = await sendPublicMessage(
+          publicBotId,
+          publicSessionId,
+          messages,
+          cleanText,
+          userMessage.id
+        );
+        replyText = result.reply;
+        replyId = result.messageId;
+        if (result.status) onChatStatusChange?.(result.status);
+        if (result.silent) return;
+      } else if (studioBot) {
+        replyText = await sendStudioMessage(studioBot, messages, cleanText);
+      } else {
+        replyText = 'Помилка конфігурації чату.';
+      }
 
       const modelMessage: ChatMessage = {
-        id: crypto.randomUUID(),
+        id: replyId || crypto.randomUUID(),
         role: 'model',
         text: replyText,
         timestamp: new Date().toLocaleTimeString('uk-UA', {
@@ -101,6 +134,35 @@ export function ChatArea({
     }
   };
 
+  const handleRequestManager = async () => {
+    if (!publicBotId || !publicSessionId || isRequestingManager) return;
+
+    setError(null);
+    setIsRequestingManager(true);
+    try {
+      const result = await requestPublicManager(publicBotId, publicSessionId);
+      const managerMessages: ChatMessage[] = result.messages.map(
+        (message: ConversationMessage) => ({
+          id: message.id,
+          role: message.role === 'user' ? 'user' : message.role === 'manager' ? 'manager' : 'model',
+          text: message.text,
+          timestamp: new Date(message.timestamp).toLocaleTimeString('uk-UA', {
+            hour: '2-digit',
+            minute: '2-digit',
+          }),
+        })
+      );
+      onUpdateMessages(managerMessages);
+      onChatStatusChange?.(result.status);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Не вдалося викликати менеджера.'
+      );
+    } finally {
+      setIsRequestingManager(false);
+    }
+  };
+
   const handleFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     handleSendMessage();
@@ -115,28 +177,67 @@ export function ChatArea({
 
   return (
     <div className="flex-1 flex flex-col h-full max-w-4xl w-full mx-auto overflow-hidden">
-      <div className={`${horizontalPad} pt-3 pb-1.5 flex items-center justify-between`}>
+      <div className={`${horizontalPad} pt-3 pb-1.5 flex items-center justify-between gap-2`}>
         <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-white/[0.04] border border-white/10 text-xs text-stone-300">
           <span className="relative flex h-2 w-2">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#7fa885] opacity-75" />
-            <span className="relative inline-flex rounded-full h-2 w-2 bg-[#7fa885]" />
+            {chatStatus === 'bot' && (
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#7fa885] opacity-75" />
+            )}
+            <span
+              className={`relative inline-flex rounded-full h-2 w-2 ${
+                chatStatus === 'needs_human'
+                  ? 'bg-amber-400'
+                  : chatStatus === 'human_active'
+                  ? 'bg-[#7fa885]'
+                  : 'bg-[#7fa885]'
+              }`}
+            />
           </span>
           <span>
-            Онлайн: <strong className="text-[#f7f4ee]">{personaName}</strong>
+            {chatStatus === 'needs_human'
+              ? 'Очікуємо на менеджера'
+              : chatStatus === 'human_active'
+              ? 'Менеджер у чаті'
+              : (
+                <>
+                  Онлайн: <strong className="text-[#f7f4ee]">{personaName}</strong>
+                </>
+              )}
           </span>
         </div>
 
-        {messages.length > 0 && (
-          <button
-            type="button"
-            onClick={handleClearHistory}
-            className="flex items-center gap-1.5 text-xs text-stone-400 hover:text-rose-400 px-2 py-1 rounded-lg hover:bg-rose-500/10 transition-all cursor-pointer"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>Очистити</span>
-          </button>
-        )}
+        <div className="flex items-center gap-2">
+          {publicBotId && chatStatus === 'bot' && (
+            <button
+              type="button"
+              onClick={handleRequestManager}
+              disabled={isRequestingManager}
+              className="inline-flex items-center gap-1.5 text-xs text-stone-400 hover:text-[#dfc296] px-2 py-1 rounded-lg hover:bg-[#dfc296]/10 transition-all cursor-pointer disabled:opacity-50"
+            >
+              <Headset className="w-3.5 h-3.5" />
+              <span>{isRequestingManager ? 'Викликаємо...' : 'Покликати менеджера'}</span>
+            </button>
+          )}
+          {messages.length > 0 && !publicBotId && (
+            <button
+              type="button"
+              onClick={handleClearHistory}
+              className="flex items-center gap-1.5 text-xs text-stone-400 hover:text-rose-400 px-2 py-1 rounded-lg hover:bg-rose-500/10 transition-all cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Очистити</span>
+            </button>
+          )}
+        </div>
       </div>
+
+      {statusError && (
+        <div className={`${horizontalPad} pt-2`}>
+          <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-xs text-rose-200">
+            {statusError}
+          </div>
+        </div>
+      )}
 
       <div className={`flex-1 overflow-y-auto ${horizontalPad} py-3 space-y-4`}>
         <div className="flex items-start gap-2.5 animate-message-in">
@@ -155,6 +256,7 @@ export function ChatArea({
 
         {messages.map((msg) => {
           const isUser = msg.role === 'user';
+          const isManager = msg.role === 'manager';
 
           return (
             <div
@@ -167,6 +269,10 @@ export function ChatArea({
                 <div className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 bg-stone-900 border border-white/10 text-[#f3efe6]">
                   <User className="w-4 h-4" />
                 </div>
+              ) : isManager ? (
+                <div className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 bg-[#7fa885]/15 border border-[#7fa885]/35 text-[#98b89c]">
+                  <Headset className="w-4 h-4" />
+                </div>
               ) : (
                 <div className="w-8 h-8 rounded-xl bg-[#181714] border border-[#dfc296]/40 text-[#dfc296] font-extrabold text-xs flex items-center justify-center shrink-0 mt-0.5 shadow-md shadow-black/40">
                   {personaInitial}
@@ -177,6 +283,8 @@ export function ChatArea({
                 className={`rounded-2xl px-3.5 py-3 max-w-[85%] ${
                   isUser
                     ? 'bg-gradient-to-br from-[#3d3427] via-[#2f281e] to-[#241f17] text-[#f7f4ee] rounded-tr-sm shadow-xl shadow-black/40 border border-[#dfc296]/30'
+                    : isManager
+                    ? 'bg-[#7fa885]/10 border border-[#7fa885]/30 text-stone-100 rounded-tl-sm'
                     : 'glass-card text-stone-200 rounded-tl-sm'
                 }`}
               >
@@ -184,10 +292,12 @@ export function ChatArea({
                   className={`flex items-center justify-between gap-3 text-[11px] mb-1 ${
                     isUser
                       ? 'text-[#dfc296]'
+                      : isManager
+                      ? 'text-[#98b89c]'
                       : 'font-semibold bg-gradient-to-r from-[#f3efe6] to-[#dfc296] bg-clip-text text-transparent'
                   }`}
                 >
-                  <span>{isUser ? 'Ви' : personaName}</span>
+                  <span>{isUser ? 'Ви' : isManager ? 'Менеджер' : personaName}</span>
                   <span className="text-stone-400/80 font-normal">
                     {msg.timestamp}
                   </span>
@@ -233,7 +343,7 @@ export function ChatArea({
           );
         })}
 
-        {isLoading && (
+        {isLoading && chatStatus !== 'human_active' && (
           <div className="flex items-start gap-2.5 animate-message-in">
             <div className="w-8 h-8 rounded-xl bg-[#181714] border border-[#dfc296]/40 text-[#dfc296] font-extrabold text-xs flex items-center justify-center shrink-0 animate-pulse">
               {personaInitial}
@@ -259,7 +369,7 @@ export function ChatArea({
         <div ref={messagesEndRef} />
       </div>
 
-      {messages.length === 0 && (
+      {messages.length === 0 && chatStatus === 'bot' && (
         <div className={`${horizontalPad} pb-2.5 flex flex-wrap gap-1.5`}>
           {QUICK_PROMPTS.map((prompt) => (
             <button
@@ -287,7 +397,13 @@ export function ChatArea({
           value={inputValue}
           onChange={(e) => setInputValue(e.target.value)}
           disabled={isLoading}
-          placeholder={`Запитайте у ${personaName}...`}
+          placeholder={
+            chatStatus === 'human_active'
+              ? 'Напишіть менеджеру...'
+              : chatStatus === 'needs_human'
+              ? 'Менеджер скоро приєднається...'
+              : `Запитайте у ${personaName}...`
+          }
           className="flex-1 min-w-0 bg-transparent text-sm text-[#f7f4ee] placeholder-stone-500 focus:outline-none disabled:opacity-50"
         />
         <button

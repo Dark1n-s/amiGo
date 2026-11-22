@@ -1,4 +1,15 @@
 import type { BotConfig, ChatMessage, PublicBotProfile } from '../types/bot';
+import type {
+  ConversationRecord,
+  ConversationStatus,
+} from '../types/conversations';
+
+export interface PublicMessageResult {
+  reply: string;
+  status?: ConversationStatus;
+  silent?: boolean;
+  messageId?: string;
+}
 
 export async function publishBotToKv(bot: BotConfig): Promise<string> {
   const response = await fetch('/api/publish', {
@@ -53,7 +64,10 @@ export async function sendStudioMessage(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       bot,
-      history: history.map((m) => ({ role: m.role, text: m.text })),
+      history: history.map((m) => ({
+        role: m.role === 'user' ? 'user' : 'model',
+        text: m.text,
+      })),
       message: userMessage,
     }),
   });
@@ -69,24 +83,113 @@ export async function sendStudioMessage(
 
 export async function sendPublicMessage(
   botId: string,
+  sessionId: string,
   history: ChatMessage[],
-  userMessage: string
-): Promise<string> {
+  userMessage: string,
+  messageId: string
+): Promise<PublicMessageResult> {
   const response = await fetch('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       botId: botId.trim(),
-      history: history.map((m) => ({ role: m.role, text: m.text })),
+      sessionId,
+      messageId,
+      history: history.map((m) => ({
+        role: m.role === 'user' ? 'user' : 'model',
+        text: m.text,
+      })),
       message: userMessage,
     }),
   });
 
-  const data = (await response.json()) as { reply?: string; error?: string };
+  const data = (await response.json()) as PublicMessageResult & {
+    error?: string;
+  };
 
-  if (!response.ok || !data.reply) {
+  if (!response.ok || (!data.reply && !data.silent)) {
     throw new Error(data.error || 'Не вдалося отримати відповідь.');
   }
 
-  return data.reply;
+  return data;
+}
+
+export async function fetchPublicConversation(
+  botId: string,
+  sessionId: string
+): Promise<{ status: ConversationStatus; messages: ConversationRecord['messages'] }> {
+  const params = new URLSearchParams({ botId, sessionId });
+  const response = await fetch(`/api/conversation-sync?${params}`);
+  const data = (await response.json()) as {
+    status?: ConversationStatus;
+    messages?: ConversationRecord['messages'];
+    error?: string;
+  };
+
+  if (!response.ok || !data.status || !Array.isArray(data.messages)) {
+    throw new Error(data.error || 'Не вдалося оновити стан розмови.');
+  }
+
+  return { status: data.status, messages: data.messages };
+}
+
+export async function requestPublicManager(
+  botId: string,
+  sessionId: string
+): Promise<{ status: ConversationStatus; messages: ConversationRecord['messages'] }> {
+  const response = await fetch('/api/conversation-sync', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ botId, sessionId, action: 'escalate' }),
+  });
+  const data = (await response.json()) as {
+    status?: ConversationStatus;
+    messages?: ConversationRecord['messages'];
+    error?: string;
+  };
+
+  if (!response.ok || !data.status || !Array.isArray(data.messages)) {
+    throw new Error(data.error || 'Не вдалося викликати менеджера.');
+  }
+
+  return { status: data.status, messages: data.messages };
+}
+
+export async function fetchManagerConversations(): Promise<ConversationRecord[]> {
+  const response = await fetch('/api/conversations', {
+    credentials: 'include',
+  });
+  const data = (await response.json()) as {
+    conversations?: ConversationRecord[];
+    error?: string;
+  };
+
+  if (!response.ok || !Array.isArray(data.conversations)) {
+    throw new Error(data.error || 'Не вдалося завантажити діалоги.');
+  }
+
+  return data.conversations;
+}
+
+export async function postManagerConversationAction(
+  conversationId: string,
+  action: 'reply' | 'release' | 'escalate',
+  message?: string
+): Promise<ConversationRecord> {
+  const response = await fetch('/api/conversations', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ conversationId, action, message }),
+  });
+  const data = (await response.json()) as {
+    conversation?: ConversationRecord;
+    error?: string;
+  };
+
+  if (!response.ok || !data.conversation) {
+    throw new Error(data.error || 'Не вдалося оновити діалог.');
+  }
+
+  return data.conversation;
 }
