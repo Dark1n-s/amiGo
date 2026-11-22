@@ -1,7 +1,8 @@
 import type { BotConfig, ChatMessage, PublicBotProfile } from '../types/bot';
 
 export async function publishBotToKv(bot: BotConfig): Promise<string> {
-  const response = await fetch('/api/publish', {
+  const response = await fetch('/api/publish',  {
+    credentials: 'include',
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ bot }),

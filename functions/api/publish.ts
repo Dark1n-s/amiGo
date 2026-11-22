@@ -1,50 +1,29 @@
+import { getSessionFromRequest } from '../utils/session';
+
+interface D1PreparedStatementLike {
+  bind: (...values: unknown[]) => D1PreparedStatementLike;
+  first: <T = Record<string, unknown>>() => Promise<T | null>;
+  run: () => Promise<unknown>;
+}
+
+interface D1DatabaseLike {
+  prepare: (query: string) => D1PreparedStatementLike;
+}
+
 interface KVNamespaceLike {
-  get: (key: string) => Promise<string | null>;
   put: (key: string, value: string) => Promise<void>;
 }
 
 interface Env {
-  BOTS_KV: KVNamespaceLike;
+  DB?: D1DatabaseLike;
+  BOTS_KV?: KVNamespaceLike;
+  SESSION_SECRET?: string;
 }
 
-interface PublishPayload {
-  bot?: {
-    publishedId?: string;
-    botName?: string;
-    assistantPersonaName?: string;
-    tone?: string;
-    welcomeMessage?: string;
-    model?: string;
-    knowledgeBase?: {
-      companyName?: string;
-      industry?: string;
-      workingHours?: string;
-      contacts?: string;
-      services?: unknown[];
-      faq?: unknown[];
-      customRules?: string;
-    };
-  };
-}
-
-const VALID_ID_REGEX = /^[a-zA-Z0-9_-]{4,64}$/;
-
-function generateShortId(length = 6): string {
-  const chars = 'abcdefghijkmnpqrstuvwxyz23456789';
-  const bytes = new Uint8Array(length);
-  crypto.getRandomValues(bytes);
-  let result = '';
-  for (let i = 0; i < length; i++) {
-    result += chars[bytes[i] % chars.length];
-  }
-  return result;
-}
-
-function normalizeModel(model?: string): string {
-  if (model === 'gemini-3.8-pro' || model === 'gemini-2.5-pro') {
-    return 'gemini-3.8-pro';
-  }
-  return 'gemini-3.8-flash';
+interface BotPayload {
+  publishedId?: string;
+  knowledgeBase?: Record<string, unknown>;
+  [key: string]: unknown;
 }
 
 export async function onRequestPost(context: {
@@ -52,78 +31,85 @@ export async function onRequestPost(context: {
   env: Env;
 }): Promise<Response> {
   try {
-    if (!context.env.BOTS_KV) {
+    if (!context.env.DB || !context.env.BOTS_KV || !context.env.SESSION_SECRET) {
       return new Response(
-        JSON.stringify({ error: 'Сховище BOTS_KV не підключено.' }),
+        JSON.stringify({ error: 'Серверне сховище не налаштовано.' }),
         { status: 500, headers: { 'Content-Type': 'application/json' } }
       );
     }
 
-    const body = (await context.request.json()) as PublishPayload;
-    const rawBot = body.bot;
-
-    if (!rawBot || !rawBot.knowledgeBase) {
+    const session = await getSessionFromRequest(
+      context.request,
+      context.env.SESSION_SECRET
+    );
+    if (!session) {
       return new Response(
-        JSON.stringify({ error: 'Некоректна конфігурація бота.' }),
+        JSON.stringify({ error: 'Увійдіть через Google, щоб опублікувати бота.' }),
+        { status: 401, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
+    const rawBody = (await context.request.json()) as {
+      bot?: BotPayload;
+    } & BotPayload;
+
+    const bot: BotPayload | undefined = rawBody.bot ? rawBody.bot : rawBody;
+    if (!bot || !bot.knowledgeBase) {
+      return new Response(
+        JSON.stringify({ error: 'Некоректні дані бота.' }),
         { status: 400, headers: { 'Content-Type': 'application/json' } }
       );
     }
 
-    const existingId =
-      typeof rawBot.publishedId === 'string' &&
-      VALID_ID_REGEX.test(rawBot.publishedId.trim())
-        ? rawBot.publishedId.trim()
-        : null;
+    const requestedId =
+      typeof bot.publishedId === 'string' ? bot.publishedId.trim() : '';
+    const isValidId = /^[a-zA-Z0-9_-]{4,32}$/.test(requestedId);
+    const botId = isValidId ? requestedId : crypto.randomUUID().slice(0, 8);
 
-    const botId = existingId || generateShortId(6);
+    if (isValidId) {
+      const existing = await context.env.DB.prepare(
+        'SELECT owner_id FROM bots WHERE id = ?'
+      )
+        .bind(botId)
+        .first<{ owner_id: string }>();
 
-    const sanitizedBot = {
-      id: botId,
-      botName: String(rawBot.botName || 'amiGo Консультант').slice(0, 80),
-      assistantPersonaName: String(
-        rawBot.assistantPersonaName || 'amiGo'
-      ).slice(0, 60),
-      tone: ['friendly', 'formal', 'concise'].includes(String(rawBot.tone))
-        ? String(rawBot.tone)
-        : 'friendly',
-      welcomeMessage: String(
-        rawBot.welcomeMessage || 'Вітаю! Чим можу допомогти?'
-      ).slice(0, 500),
-      model: normalizeModel(rawBot.model),
-      knowledgeBase: {
-        companyName: String(rawBot.knowledgeBase.companyName || '').slice(
-          0,
-          120
-        ),
-        industry: String(rawBot.knowledgeBase.industry || '').slice(0, 120),
-        workingHours: String(rawBot.knowledgeBase.workingHours || '').slice(
-          0,
-          120
-        ),
-        contacts: String(rawBot.knowledgeBase.contacts || '').slice(0, 300),
-        services: Array.isArray(rawBot.knowledgeBase.services)
-          ? rawBot.knowledgeBase.services.slice(0, 50)
-          : [],
-        faq: Array.isArray(rawBot.knowledgeBase.faq)
-          ? rawBot.knowledgeBase.faq.slice(0, 50)
-          : [],
-        customRules: String(rawBot.knowledgeBase.customRules || '').slice(
-          0,
-          1500
-        ),
-      },
-      updatedAt: new Date().toISOString(),
+      if (existing && existing.owner_id !== session.sub) {
+        return new Response(
+          JSON.stringify({ error: 'У вас немає прав для редагування цього бота.' }),
+          { status: 403, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+    }
+
+    const now = Date.now();
+    const botToStore: BotPayload = {
+      ...bot,
+      publishedId: botId,
     };
+    const serialized = JSON.stringify(botToStore);
 
-    await context.env.BOTS_KV.put(botId, JSON.stringify(sanitizedBot));
+    await context.env.DB.prepare(
+      'INSERT INTO bots (id, owner_id, config_json, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET config_json = excluded.config_json, updated_at = excluded.updated_at'
+    )
+      .bind(botId, session.sub, serialized, now)
+      .run();
 
-    return new Response(JSON.stringify({ botId }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    });
+    await context.env.BOTS_KV.put(botId, serialized);
+
+    return new Response(
+      JSON.stringify({
+        id: botId,
+        publishedId: botId,
+        bot: botToStore,
+      }),
+      {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }
+    );
   } catch {
     return new Response(
-      JSON.stringify({ error: 'Не вдалося опублікувати бота.' }),
+      JSON.stringify({ error: 'Помилка під час збереження бота.' }),
       { status: 500, headers: { 'Content-Type': 'application/json' } }
     );
   }

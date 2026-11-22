@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { isEmbedMode } from './utils/shareLink';
+import { GoogleAuthButton } from './components/GoogleAuthButton';
 import {
   MessageSquare,
   Settings2,
@@ -63,25 +64,71 @@ export function App() {
   const [linkCopied, setLinkCopied] = useState<boolean>(false);
   const [embedCopied, setEmbedCopied] = useState<boolean>(false);
 
+  const [currentUser, setCurrentUser] = useState<{
+    id: string;
+    email: string;
+  } | null>(null);
+  const [authLoading, setAuthLoading] = useState<boolean>(true);
+
+  const loadUserBots = async () => {
+    try {
+      const res = await fetch('/api/my-bots', { credentials: 'include' });
+      if (!res.ok) return;
+      const data = (await res.json()) as { bots?: BotConfig[] };
+      if (Array.isArray(data.bots) && data.bots.length > 0) {
+        setBots(data.bots);
+        setActiveBotId(data.bots[0].id);
+      }
+    } catch {
+    }
+  };
+
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(bots));
   }, [bots]);
+
+  useEffect(() => {
+    const isPublicRoute =
+      window.location.pathname.startsWith('/c/') ||
+      new URLSearchParams(window.location.search).has('embed');
+
+    if (isPublicRoute) {
+      setAuthLoading(false);
+      return;
+    }
+
+    (async () => {
+      try {
+        const res = await fetch('/api/auth/me', { credentials: 'include' });
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          user?: { id: string; email: string } | null;
+        };
+        if (data.user) {
+          setCurrentUser(data.user);
+          await loadUserBots();
+        }
+      } finally {
+        setAuthLoading(false);
+      }
+    })();
+  }, []);
 
   const activeBot = bots.find((b) => b.id === activeBotId) || bots[0];
   const embedMode = isEmbedMode();
 
   if (publicBotId || embedMode) {
-      return (
-        <PublicChatPage
-          botId={publicBotId || ''}
-          onSwitchToStudio={() => {
-            window.history.replaceState(null, '', '/');
-            setPublicBotId(null);
-            setShowLanding(true);
-          }}
-        />
-      );
-    }
+    return (
+      <PublicChatPage
+        botId={publicBotId || ''}
+        onSwitchToStudio={() => {
+          window.history.replaceState(null, '', '/');
+          setPublicBotId(null);
+          setShowLanding(true);
+        }}
+      />
+    );
+  }
 
   const handleStartApp = (initialTab: 'chat' | 'builder') => {
     setActiveTab(initialTab);
@@ -95,8 +142,23 @@ export function App() {
     setActiveTab('builder');
   };
 
+  const handleDeleteCloudBot = async (publishedId: string) => {
+    try {
+      await fetch(`/api/my-bots?id=${encodeURIComponent(publishedId)}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+    } catch {
+    }
+  };
+
   const handleDeleteBot = (idToDelete: string) => {
     if (bots.length <= 1) return;
+
+    const targetBot = bots.find((b) => b.id === idToDelete);
+    if (currentUser && targetBot?.publishedId) {
+      void handleDeleteCloudBot(targetBot.publishedId);
+    }
 
     const updatedBots = bots.filter((b) => b.id !== idToDelete);
     setBots(updatedBots);
@@ -110,6 +172,20 @@ export function App() {
     setBots((prev) =>
       prev.map((bot) => (bot.id === updatedBot.id ? updatedBot : bot))
     );
+  };
+
+  const handleLogout = async () => {
+    try {
+      await fetch('/api/auth/logout', {
+        method: 'POST',
+        credentials: 'include',
+      });
+    } finally {
+      const fallbackBot = createDefaultBot();
+      setCurrentUser(null);
+      setBots([fallbackBot]);
+      setActiveBotId(fallbackBot.id);
+    }
   };
 
   const handlePublishBot = async (botToPublish: BotConfig) => {
@@ -236,6 +312,32 @@ export function App() {
               <Globe className="w-4 h-4" />
               <span>Опублікувати</span>
             </button>
+
+            <div className="flex items-center gap-2.5 pl-2 border-l border-white/10">
+              {authLoading ? (
+                <span className="text-xs text-stone-400">Перевірка...</span>
+              ) : currentUser ? (
+                <div className="flex items-center gap-2.5">
+                  <span className="hidden lg:inline text-xs text-stone-300 truncate max-w-[160px]">
+                    {currentUser.email}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="px-3 py-1.5 text-xs font-medium rounded-xl bg-white/8 hover:bg-white/15 border border-white/10 text-stone-200 transition cursor-pointer"
+                  >
+                    Вийти
+                  </button>
+                </div>
+              ) : (
+                <GoogleAuthButton
+                  onSuccess={(user) => {
+                    setCurrentUser(user);
+                    void loadUserBots();
+                  }}
+                />
+              )}
+            </div>
           </div>
         </header>
 
