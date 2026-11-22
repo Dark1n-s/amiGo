@@ -98,6 +98,7 @@ export async function onRequestPost(context: {
 
     return new Response(
       JSON.stringify({
+        botId,
         id: botId,
         publishedId: botId,
         bot: botToStore,

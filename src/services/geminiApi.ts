@@ -1,20 +1,27 @@
 import type { BotConfig, ChatMessage, PublicBotProfile } from '../types/bot';
 
 export async function publishBotToKv(bot: BotConfig): Promise<string> {
-  const response = await fetch('/api/publish',  {
+  const response = await fetch('/api/publish', {
     credentials: 'include',
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ bot }),
   });
 
-  const data = (await response.json()) as { botId?: string; error?: string };
+  const data = (await response.json()) as {
+    botId?: string;
+    publishedId?: string;
+    id?: string;
+    error?: string;
+  };
 
-  if (!response.ok || !data.botId) {
+  const assignedId = data.botId || data.publishedId || data.id;
+
+  if (!response.ok || !assignedId) {
     throw new Error(data.error || 'Не вдалося опублікувати бота.');
   }
 
-  return data.botId;
+  return assignedId;
 }
 
 export async function fetchPublicBotProfile(
