@@ -1,73 +1,131 @@
 interface KVNamespaceLike {
   get: (key: string) => Promise<string | null>;
+  put?: (key: string, value: string) => Promise<void>;
+}
+
+interface D1PreparedStatementLike {
+  bind: (...values: unknown[]) => D1PreparedStatementLike;
+  first: <T = Record<string, unknown>>() => Promise<T | null>;
+}
+
+interface D1DatabaseLike {
+  prepare: (query: string) => D1PreparedStatementLike;
 }
 
 interface Env {
-  BOTS_KV: KVNamespaceLike;
+  BOTS_KV?: KVNamespaceLike;
+  DB?: D1DatabaseLike;
+}
+
+interface StoredBot {
+  botName?: unknown;
+  assistantPersonaName?: unknown;
+  welcomeMessage?: unknown;
+  knowledgeBase?: {
+    companyName?: unknown;
+    industry?: unknown;
+    workingHours?: unknown;
+  };
+}
+
+interface PublicBotProfile {
+  id: string;
+  botName: string;
+  assistantPersonaName: string;
+  welcomeMessage: string;
+  companyName: string;
+  industry: string;
+  workingHours: string;
 }
 
 const VALID_ID_REGEX = /^[a-zA-Z0-9_-]{4,64}$/;
+
+function jsonResponse(body: unknown, status: number): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      'Content-Type': 'application/json',
+      'Cache-Control': 'no-store',
+    },
+  });
+}
+
+function asString(value: unknown): string {
+  return typeof value === 'string' ? value : '';
+}
 
 export async function onRequestGet(context: {
   request: Request;
   env: Env;
 }): Promise<Response> {
   try {
-    if (!context.env.BOTS_KV) {
-      return new Response(
-        JSON.stringify({ error: 'Сховище BOTS_KV не підключено.' }),
-        { status: 500, headers: { 'Content-Type': 'application/json' } }
-      );
-    }
-
     const url = new URL(context.request.url);
-    const id = (
-      url.searchParams.get('id') ||
-      url.searchParams.get('bot') ||
-      context.request.headers.get('X-Bot-Id') ||
-      ''
-    ).trim();
+    const botId =
+      [
+        url.searchParams.get('id'),
+        url.searchParams.get('botId'),
+        context.request.headers.get('X-Bot-Id'),
+      ]
+        .map((value) => value?.trim() || '')
+        .find(Boolean) || '';
 
-    if (!VALID_ID_REGEX.test(id)) {
-      return new Response(
-        JSON.stringify({
-          error: `Невірний ідентифікатор бота (${id || 'порожній'}).`,
-        }),
-        { status: 400, headers: { 'Content-Type': 'application/json' } }
+    if (!botId) {
+      return jsonResponse({ error: 'Не вказано ID бота.' }, 400);
+    }
+
+    if (!VALID_ID_REGEX.test(botId)) {
+      return jsonResponse(
+        { error: `Невірний ідентифікатор бота (${botId}).` },
+        400
       );
     }
 
-    const raw = await context.env.BOTS_KV.get(id);
+    let raw = '';
+    if (context.env.BOTS_KV) {
+      try {
+        raw = (await context.env.BOTS_KV.get(botId)) || '';
+      } catch (error) {
+        console.error('Failed to load public bot profile from KV.', error);
+      }
+    }
+
     if (!raw) {
-      return new Response(
-        JSON.stringify({ error: 'Консультанта не знайдено.' }),
-        { status: 404, headers: { 'Content-Type': 'application/json' } }
-      );
+      const row = await context.env.DB?.prepare(
+        'SELECT id, config_json FROM bots WHERE id = ?'
+      )
+        .bind(botId)
+        .first<{ id: string; config_json: string }>();
+
+      if (!row) {
+        return jsonResponse({ error: 'Консультанта не знайдено.' }, 404);
+      }
+
+      raw = row.config_json;
+      if (context.env.BOTS_KV?.put) {
+        try {
+          await context.env.BOTS_KV.put(botId, row.config_json);
+        } catch (error) {
+          console.error('Failed to backfill public bot profile in KV.', error);
+        }
+      }
     }
 
-    const stored = JSON.parse(raw);
-
-    const publicProfile = {
-      id: stored.id,
-      botName: stored.botName,
-      assistantPersonaName: stored.assistantPersonaName,
-      welcomeMessage: stored.welcomeMessage,
-      companyName: stored.knowledgeBase?.companyName || '',
-      industry: stored.knowledgeBase?.industry || '',
-      workingHours: stored.knowledgeBase?.workingHours || '',
+    const stored = JSON.parse(raw) as StoredBot;
+    const publicProfile: PublicBotProfile = {
+      id: botId,
+      botName: asString(stored.botName),
+      assistantPersonaName: asString(stored.assistantPersonaName),
+      welcomeMessage: asString(stored.welcomeMessage),
+      companyName: asString(stored.knowledgeBase?.companyName),
+      industry: asString(stored.knowledgeBase?.industry),
+      workingHours: asString(stored.knowledgeBase?.workingHours),
     };
 
-    return new Response(JSON.stringify(publicProfile), {
-      status: 200,
-      headers: {
-        'Content-Type': 'application/json',
-        'Cache-Control': 'no-store',
-      },
-    });
+    return jsonResponse(publicProfile, 200);
   } catch {
-    return new Response(
-      JSON.stringify({ error: 'Помилка завантаження профілю бота.' }),
-      { status: 500, headers: { 'Content-Type': 'application/json' } }
+    return jsonResponse(
+      { error: 'Помилка завантаження профілю бота.' },
+      500
     );
   }
 }

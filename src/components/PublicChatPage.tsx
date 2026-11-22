@@ -66,7 +66,16 @@ export function PublicChatPage({
     setIsLoading(true);
     setLoadError(null);
 
-    fetchPublicBotProfile(botId)
+    const cleanBotId = botId.trim();
+    if (!cleanBotId) {
+      setLoadError('Не вказано ID бота.');
+      setIsLoading(false);
+      return () => {
+        isMounted = false;
+      };
+    }
+
+    fetchPublicBotProfile(cleanBotId)
       .then((data) => {
         if (isMounted) {
           setProfile(data);

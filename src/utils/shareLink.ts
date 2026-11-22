@@ -1,13 +1,20 @@
 const VALID_ID_REGEX = /^[a-zA-Z0-9_-]{4,64}$/;
 
 export function getBotIdFromUrl(): string | null {
-  const pathMatch = window.location.pathname.match(/^\/c\/([a-zA-Z0-9_-]{4,64})\/?$/);
+  const pathMatch = window.location.pathname.match(
+    /^\/c\/([a-zA-Z0-9_-]{4,64})\/*$/
+  );
   if (pathMatch && VALID_ID_REGEX.test(pathMatch[1])) {
     return pathMatch[1];
   }
 
   const params = new URLSearchParams(window.location.search);
-  const queryId = (params.get('bot') || params.get('id') || '').trim();
+  const queryId = (
+    params.get('botId') ||
+    params.get('id') ||
+    params.get('bot') ||
+    ''
+  ).trim();
   if (VALID_ID_REGEX.test(queryId)) {
     return queryId;
   }

@@ -1,5 +1,6 @@
 interface KVNamespaceLike {
   get: (key: string) => Promise<string | null>;
+  put?: (key: string, value: string) => Promise<void>;
 }
 
 interface Env {
@@ -521,18 +522,35 @@ export async function onRequestPost(context: {
         );
       }
 
-      if (!context.env.BOTS_KV) {
-        return new Response(
-          JSON.stringify({ error: 'Сховище BOTS_KV не підключено.' }),
-          { status: 500, headers: { 'Content-Type': 'application/json' } }
-        );
+      let raw = '';
+      if (context.env.BOTS_KV) {
+        try {
+          raw = (await context.env.BOTS_KV.get(body.botId)) || '';
+        } catch (error) {
+          console.error('Failed to load public bot config from KV.', error);
+        }
       }
-      const raw = await context.env.BOTS_KV.get(body.botId);
+
       if (!raw) {
-        return new Response(
-          JSON.stringify({ error: 'Консультанта не знайдено.' }),
-          { status: 404, headers: { 'Content-Type': 'application/json' } }
-        );
+        const storedBot = await context.env.DB.prepare(
+          'SELECT config_json FROM bots WHERE id = ?'
+        )
+          .bind(body.botId)
+          .first<{ config_json: string }>();
+        if (!storedBot) {
+          return new Response(
+            JSON.stringify({ error: 'Консультанта не знайдено.' }),
+            { status: 404, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        raw = storedBot.config_json;
+        if (context.env.BOTS_KV?.put) {
+          try {
+            await context.env.BOTS_KV.put(body.botId, storedBot.config_json);
+          } catch (error) {
+            console.error('Failed to backfill public bot config in KV.', error);
+          }
+        }
       }
       activeBot = JSON.parse(raw) as StoredBot;
 

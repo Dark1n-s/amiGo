@@ -39,6 +39,10 @@ export async function fetchPublicBotProfile(
   botId: string
 ): Promise<PublicBotProfile> {
   const cleanId = botId.trim();
+  if (!cleanId) {
+    throw new Error('Не вказано ID бота.');
+  }
+
   const response = await fetch(`/api/bot?id=${encodeURIComponent(cleanId)}`, {
     cache: 'no-store',
     headers: {
