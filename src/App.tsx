@@ -33,6 +33,33 @@ import { publishBotToKv } from './services/geminiApi';
 
 const STORAGE_KEY = 'amigo_bots_data_v1';
 
+function normalizeBot(raw: Partial<BotConfig>, index: number): BotConfig {
+  const fallback = createDefaultBot(`amiGo #${index + 1}`);
+  return {
+    ...fallback,
+    ...raw,
+    id: raw.id || raw.publishedId || `bot_${crypto.randomUUID().slice(0, 8)}`,
+    knowledgeBase: {
+      ...fallback.knowledgeBase,
+      ...(raw.knowledgeBase || {}),
+    },
+    messages: Array.isArray(raw.messages) ? raw.messages : fallback.messages,
+  };
+}
+
+function normalizeBotsList(rawList: Partial<BotConfig>[]): BotConfig[] {
+  const seenIds = new Set<string>();
+  return rawList.map((raw, index) => {
+    const normalized = normalizeBot(raw, index);
+    let uniqueId = normalized.id;
+    if (seenIds.has(uniqueId)) {
+      uniqueId = `bot_${crypto.randomUUID().slice(0, 8)}`;
+    }
+    seenIds.add(uniqueId);
+    return { ...normalized, id: uniqueId };
+  });
+}
+
 export function App() {
   const [publicBotId, setPublicBotId] = useState<string | null>(() =>
     getBotIdFromUrl()
@@ -44,7 +71,7 @@ export function App() {
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed;
+          return normalizeBotsList(parsed);
         }
       }
     } catch {
@@ -74,10 +101,11 @@ export function App() {
     try {
       const res = await fetch('/api/my-bots', { credentials: 'include' });
       if (!res.ok) return;
-      const data = (await res.json()) as { bots?: BotConfig[] };
+      const data = (await res.json()) as { bots?: Partial<BotConfig>[] };
       if (Array.isArray(data.bots) && data.bots.length > 0) {
-        setBots(data.bots);
-        setActiveBotId(data.bots[0].id);
+        const normalized = normalizeBotsList(data.bots);
+        setBots(normalized);
+        setActiveBotId(normalized[0].id);
       }
     } catch {
     }
@@ -114,7 +142,8 @@ export function App() {
     })();
   }, []);
 
-  const activeBot = bots.find((b) => b.id === activeBotId) || bots[0];
+  const safeBots = bots.length > 0 ? bots : [createDefaultBot()];
+  const activeBot = safeBots.find((b) => b.id === activeBotId) || safeBots[0];
   const embedMode = isEmbedMode();
 
   if (publicBotId || embedMode) {
@@ -136,7 +165,21 @@ export function App() {
   };
 
   const handleCreateBot = () => {
-    const newBot = createDefaultBot(`amiGo #${bots.length + 1}`);
+    const maxNumber = safeBots.reduce((max, bot) => {
+      const match = bot.botName.match(/(?:#|№\s*)(\d+)/);
+      const num = match ? parseInt(match[1], 10) : 1;
+      return Math.max(max, num);
+    }, safeBots.length);
+
+    const baseBot = createDefaultBot(`amiGo #${maxNumber + 1}`);
+    const hasDuplicateId =
+      !baseBot.id || safeBots.some((b) => b.id === baseBot.id);
+
+    const newBot: BotConfig = {
+      ...baseBot,
+      id: hasDuplicateId ? `bot_${crypto.randomUUID().slice(0, 8)}` : baseBot.id,
+    };
+
     setBots((prev) => [...prev, newBot]);
     setActiveBotId(newBot.id);
     setActiveTab('builder');
@@ -153,18 +196,29 @@ export function App() {
   };
 
   const handleDeleteBot = (idToDelete: string) => {
-    if (bots.length <= 1) return;
+    if (safeBots.length <= 1) return;
 
-    const targetBot = bots.find((b) => b.id === idToDelete);
+    const targetIndex = safeBots.findIndex((b) => b.id === idToDelete);
+    const targetBot = targetIndex !== -1 ? safeBots[targetIndex] : undefined;
+
     if (currentUser && targetBot?.publishedId) {
       void handleDeleteCloudBot(targetBot.publishedId);
     }
 
-    const updatedBots = bots.filter((b) => b.id !== idToDelete);
+    const filtered = safeBots.filter((b) => b.id !== idToDelete);
+    const updatedBots = filtered.length > 0 ? filtered : [createDefaultBot()];
+
     setBots(updatedBots);
 
-    if (activeBotId === idToDelete) {
-      setActiveBotId(updatedBots[0].id);
+    if (
+      activeBotId === idToDelete ||
+      !updatedBots.some((b) => b.id === activeBotId)
+    ) {
+      const nextIndex = Math.min(
+        Math.max(targetIndex, 0),
+        updatedBots.length - 1
+      );
+      setActiveBotId(updatedBots[nextIndex].id);
     }
   };
 
@@ -245,7 +299,7 @@ export function App() {
       <AppBackground variant="studio" />
 
       <Sidebar
-        bots={bots}
+        bots={safeBots}
         activeBotId={activeBot.id}
         isOpen={isSidebarOpen}
         onToggle={() => setIsSidebarOpen((prev) => !prev)}
@@ -271,7 +325,7 @@ export function App() {
               <p className="text-xs text-stone-400 truncate">
                 Компанія:{' '}
                 <span className="text-stone-300">
-                  {activeBot.knowledgeBase.companyName || 'Не вказано'}
+                  {activeBot.knowledgeBase?.companyName || 'Не вказано'}
                 </span>
               </p>
             </div>
@@ -388,7 +442,7 @@ export function App() {
                   </div>
                   <p className="text-xs text-stone-400 mt-0.5">
                     Інтеграція для «
-                    {activeBot.knowledgeBase.companyName || activeBot.botName}»
+                    {activeBot.knowledgeBase?.companyName || activeBot.botName}»
                   </p>
                 </div>
               </div>
