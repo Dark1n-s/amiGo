@@ -13,8 +13,32 @@ import {
   Download,
   Upload,
   FileJson,
+  MessageCircle,
+  Sparkles,
+  Loader2,
+  X,
 } from 'lucide-react';
-import type { BotConfig, ServiceItem, FaqItem } from '../types/bot';
+import type {
+  BotConfig,
+  ServiceItem,
+  FaqItem,
+  WidgetConfig,
+} from '../types/bot';
+import { getContrastTextColor } from '../utils/color';
+import {
+  DEFAULT_ASSISTANT_PERSONA_NAME,
+  DEFAULT_BOT_NAME,
+  DEFAULT_WELCOME_MESSAGE,
+} from '../data/defaultBot';
+import { generateKnowledgeBaseFromText } from '../services/geminiApi';
+
+const WIDGET_COLOR_PRESETS = [
+  '#dfc296',
+  '#38bdf8',
+  '#34d399',
+  '#fb7185',
+  '#a78bfa',
+];
 
 interface BotEditorProps {
   bot: BotConfig;
@@ -24,7 +48,42 @@ interface BotEditorProps {
 export function BotEditor({ bot, onUpdateBot }: BotEditorProps) {
   const [copied, setCopied] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
+  const [failedPreviewLogo, setFailedPreviewLogo] = useState<string | null>(
+    null
+  );
+  const [isAiImportOpen, setIsAiImportOpen] = useState(false);
+  const [aiImportText, setAiImportText] = useState('');
+  const [isGeneratingKnowledgeBase, setIsGeneratingKnowledgeBase] =
+    useState(false);
+  const [aiImportError, setAiImportError] = useState<string | null>(null);
+  const [aiImportSuccess, setAiImportSuccess] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const savedAccentColor = bot.widgetConfig?.accentColor || '';
+  const widgetConfig: WidgetConfig = {
+    accentColor: /^#[\da-f]{6}$/i.test(savedAccentColor)
+      ? savedAccentColor
+      : '#dfc296',
+    position:
+      bot.widgetConfig?.position === 'bottom-left'
+        ? 'bottom-left'
+        : 'bottom-right',
+    launcherGreeting:
+      bot.widgetConfig?.launcherGreeting ?? 'Маєте питання? Підкажу за 10 сек',
+    logoUrl: bot.widgetConfig?.logoUrl || '',
+  };
+  const previewLogoUrl = (widgetConfig.logoUrl || '').trim();
+  const telegramBotUsername = (
+    import.meta.env.VITE_TELEGRAM_BOT_USERNAME || ''
+  )
+    .trim()
+    .replace(/^@/, '');
+  const telegramConnectUrl =
+    bot.publishedId && telegramBotUsername
+      ? `https://t.me/${telegramBotUsername}?start=${encodeURIComponent(
+          bot.publishedId
+        )}`
+      : '';
+  const isTelegramConnected = Boolean(bot.telegramChatId?.trim());
 
   const updateKb = <K extends keyof BotConfig['knowledgeBase']>(
     field: K,
@@ -37,6 +96,79 @@ export function BotEditor({ bot, onUpdateBot }: BotEditorProps) {
         [field]: value,
       },
     });
+  };
+
+  const updateWidgetConfig = <K extends keyof WidgetConfig>(
+    field: K,
+    value: WidgetConfig[K]
+  ) => {
+    onUpdateBot({
+      ...bot,
+      widgetConfig: {
+        ...widgetConfig,
+        [field]: value,
+      },
+    });
+  };
+
+  const handleGenerateKnowledgeBase = async (
+    event: React.FormEvent<HTMLFormElement>
+  ) => {
+    event.preventDefault();
+    const rawText = aiImportText.trim();
+    if (!rawText || isGeneratingKnowledgeBase) {
+      setAiImportError('Додайте текст для генерації бази знань.');
+      return;
+    }
+
+    setAiImportError(null);
+    setIsGeneratingKnowledgeBase(true);
+    try {
+      const { knowledgeBase, suggestions } =
+        await generateKnowledgeBaseFromText(rawText);
+      const suggestedBotName = suggestions.botName?.trim();
+      const suggestedPersonaName = suggestions.assistantPersonaName?.trim();
+      const suggestedWelcomeMessage = suggestions.welcomeMessage?.trim();
+      const isDefaultBotName =
+        !bot.botName.trim() ||
+        bot.botName === DEFAULT_BOT_NAME ||
+        /^amiGo #\d+$/.test(bot.botName);
+      const isDefaultPersona =
+        !bot.assistantPersonaName.trim() ||
+        bot.assistantPersonaName === DEFAULT_ASSISTANT_PERSONA_NAME;
+      const isDefaultWelcomeMessage =
+        !bot.welcomeMessage.trim() ||
+        bot.welcomeMessage === DEFAULT_WELCOME_MESSAGE;
+
+      onUpdateBot({
+        ...bot,
+        botName:
+          isDefaultBotName && suggestedBotName
+            ? suggestedBotName
+            : bot.botName,
+        assistantPersonaName:
+          isDefaultPersona && suggestedPersonaName
+            ? suggestedPersonaName
+            : bot.assistantPersonaName,
+        welcomeMessage:
+          isDefaultWelcomeMessage && suggestedWelcomeMessage
+            ? suggestedWelcomeMessage
+            : bot.welcomeMessage,
+        knowledgeBase,
+      });
+      setIsAiImportOpen(false);
+      setAiImportText('');
+      setAiImportSuccess(true);
+      window.setTimeout(() => setAiImportSuccess(false), 3500);
+    } catch (error) {
+      setAiImportError(
+        error instanceof Error
+          ? error.message
+          : 'Не вдалося згенерувати базу знань.'
+      );
+    } finally {
+      setIsGeneratingKnowledgeBase(false);
+    }
   };
 
   const handleAddService = () => {
@@ -182,6 +314,29 @@ export function BotEditor({ bot, onUpdateBot }: BotEditorProps) {
   return (
     <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 items-start animate-message-in">
       <div className="lg:col-span-7 space-y-6">
+        <div className="space-y-3">
+          <button
+            type="button"
+            onClick={() => {
+              setAiImportError(null);
+              setIsAiImportOpen(true);
+            }}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#dfc296]/35 bg-gradient-to-r from-[#dfc296]/20 to-[#c7a36e]/10 px-4 py-3 text-sm font-semibold text-[#f3d9b2] shadow-lg shadow-black/10 transition-all hover:border-[#dfc296]/60 hover:from-[#dfc296]/30 hover:to-[#c7a36e]/20 cursor-pointer"
+          >
+            <Sparkles className="h-4 w-4" />
+            AI-імпорт з тексту / прайсу
+          </button>
+          {aiImportSuccess && (
+            <div
+              role="status"
+              className="flex items-center gap-2 rounded-xl border border-[#7fa885]/25 bg-[#7fa885]/10 px-3 py-2 text-xs text-[#b8d2bb]"
+            >
+              <Check className="h-4 w-4 shrink-0" />
+              Базу знань успішно згенеровано та імпортовано.
+            </div>
+          )}
+        </div>
+
         <div className="rounded-2xl p-4 bg-amber-500/10 border border-amber-400/25 flex items-start gap-3.5">
           <div className="p-2 rounded-xl bg-amber-500/15 text-amber-300 shrink-0 mt-0.5">
             <AlertTriangle className="w-4 h-4" />
@@ -293,6 +448,180 @@ export function BotEditor({ bot, onUpdateBot }: BotEditorProps) {
               }
               className={inputClass}
             />
+          </div>
+        </section>
+
+        <section className="glass-card rounded-2xl p-5 space-y-4">
+          <div className="flex items-center gap-2.5 text-[#f7f4ee] font-semibold">
+            <div className="p-2 rounded-xl bg-[#dfc296]/15 text-[#dfc296] border border-[#dfc296]/25">
+              <MessageCircle className="w-4 h-4" />
+            </div>
+            <h2>Дизайн віджета та брендинг</h2>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-stone-300 mb-2">
+              Основний колір
+            </label>
+            <div className="flex flex-wrap items-center gap-2.5">
+              {WIDGET_COLOR_PRESETS.map((color) => (
+                <button
+                  key={color}
+                  type="button"
+                  aria-label={`Вибрати колір ${color}`}
+                  aria-pressed={widgetConfig.accentColor === color}
+                  onClick={() => updateWidgetConfig('accentColor', color)}
+                  className={`h-8 w-8 rounded-full border-2 transition-transform hover:scale-110 ${
+                    widgetConfig.accentColor === color
+                      ? 'border-white ring-2 ring-white/20'
+                      : 'border-white/20'
+                  }`}
+                  style={{ backgroundColor: color }}
+                />
+              ))}
+              <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-white/10 bg-[#0e0d0c] px-2.5 py-1.5 text-xs text-stone-300">
+                <span>Власний</span>
+                <input
+                  type="color"
+                  aria-label="Власний колір віджета"
+                  value={widgetConfig.accentColor}
+                  onChange={(event) =>
+                    updateWidgetConfig('accentColor', event.target.value)
+                  }
+                  className="h-6 w-7 cursor-pointer border-0 bg-transparent p-0"
+                />
+              </label>
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-stone-300 mb-2">
+              Позиція на сторінці
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              {(
+                [
+                  ['bottom-right', 'Праворуч знизу'],
+                  ['bottom-left', 'Ліворуч знизу'],
+                ] as const
+              ).map(([position, label]) => {
+                const isSelected = widgetConfig.position === position;
+                return (
+                  <button
+                    key={position}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => updateWidgetConfig('position', position)}
+                    className={`rounded-xl border px-3 py-2 text-xs font-medium transition-colors ${
+                      isSelected
+                        ? 'border-transparent'
+                        : 'border-white/10 bg-white/[0.03] text-stone-300 hover:bg-white/[0.07]'
+                    }`}
+                    style={
+                      isSelected
+                        ? {
+                            backgroundColor: widgetConfig.accentColor,
+                            color: getContrastTextColor(
+                              widgetConfig.accentColor
+                            ),
+                          }
+                        : undefined
+                    }
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-stone-300 mb-1.5">
+              Текст підказки біля кнопки запуску
+            </label>
+            <input
+              type="text"
+              value={widgetConfig.launcherGreeting}
+              onChange={(event) =>
+                updateWidgetConfig('launcherGreeting', event.target.value)
+              }
+              placeholder="Маєте питання? Підкажу за 10 сек"
+              className={inputClass}
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-stone-300 mb-1.5">
+              URL логотипу компанії
+            </label>
+            <input
+              type="url"
+              value={widgetConfig.logoUrl}
+              onChange={(event) =>
+                updateWidgetConfig('logoUrl', event.target.value)
+              }
+              placeholder="https://example.com/logo.png"
+              className={inputClass}
+            />
+          </div>
+        </section>
+
+        <section className="glass-card rounded-2xl p-5 space-y-4">
+          <div className="flex items-center gap-2.5 text-[#f7f4ee] font-semibold">
+            <div className="p-2 rounded-xl bg-[#229ED9]/15 text-[#229ED9] border border-[#229ED9]/25">
+              <ShieldAlert className="w-4 h-4" />
+            </div>
+            <h2>Сповіщення менеджера (Telegram)</h2>
+          </div>
+
+          <div>
+            <div className="mb-1.5 flex items-center justify-between gap-3">
+              <label className="block text-xs font-medium text-stone-300">
+                Числовий Chat ID менеджера
+              </label>
+              {isTelegramConnected && (
+                <span
+                  role="status"
+                  className="inline-flex items-center gap-1 rounded-full border border-[#7fa885]/25 bg-[#7fa885]/10 px-2 py-1 text-[10px] font-medium text-[#b8d2bb]"
+                >
+                  <Check className="h-3 w-3" />
+                  Підключено
+                </span>
+              )}
+            </div>
+            <input
+              type="text"
+              value={bot.telegramChatId || ''}
+              onChange={(e) =>
+                onUpdateBot({ ...bot, telegramChatId: e.target.value })
+              }
+              placeholder="Наприклад, 123456789"
+              className={inputClass}
+            />
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              {telegramConnectUrl ? (
+                <a
+                  href={telegramConnectUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center rounded-xl border border-[#229ED9]/30 bg-[#229ED9]/15 px-3 py-2 text-xs font-semibold text-[#8bd2f4] transition-colors hover:bg-[#229ED9]/25"
+                >
+                  Підключити в 1 клік
+                </a>
+              ) : !bot.publishedId ? (
+                <p className="text-xs leading-relaxed text-stone-400">
+                  Спочатку опублікуйте бота, щоб підключити Telegram в один клік.
+                </p>
+              ) : !telegramBotUsername ? (
+                <p className="text-xs leading-relaxed text-stone-400">
+                  Для підключення налаштуйте VITE_TELEGRAM_BOT_USERNAME.
+                </p>
+              ) : null}
+            </div>
+            <p className="mt-2 text-xs leading-relaxed text-stone-400">
+              Chat ID заповниться автоматично після підключення або його можна
+              ввести вручну.
+            </p>
           </div>
         </section>
 
@@ -517,6 +846,106 @@ export function BotEditor({ bot, onUpdateBot }: BotEditorProps) {
       </div>
 
       <div className="lg:col-span-5 lg:sticky lg:top-0 glass-card border-[#dfc296]/20 rounded-2xl overflow-hidden flex flex-col">
+        <section className="space-y-3 border-b border-white/10 p-4">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-[#f7f4ee]">
+              Live Preview
+            </h2>
+            <span className="text-[10px] uppercase tracking-wider text-stone-500">
+              Оновлюється під час редагування
+            </span>
+          </div>
+          <div className="relative h-64 overflow-hidden rounded-xl border border-stone-300 bg-gradient-to-br from-[#faf8f3] via-[#ede9df] to-[#ddd7ca] p-4">
+            <div className="flex items-center justify-between">
+              <span className="h-2 w-20 rounded-full bg-stone-400/60" />
+              <span className="flex gap-1">
+                <span className="h-1.5 w-1.5 rounded-full bg-stone-400/60" />
+                <span className="h-1.5 w-1.5 rounded-full bg-stone-400/60" />
+                <span className="h-1.5 w-1.5 rounded-full bg-stone-400/60" />
+              </span>
+            </div>
+            <div className="mt-7 space-y-2">
+              <span className="block h-3 w-2/3 rounded-full bg-stone-400/40" />
+              <span className="block h-2 w-1/2 rounded-full bg-stone-400/30" />
+              <div className="mt-4 grid grid-cols-3 gap-2">
+                <span className="h-14 rounded-lg bg-white/70 shadow-sm" />
+                <span className="h-14 rounded-lg bg-white/60 shadow-sm" />
+                <span className="h-14 rounded-lg bg-white/50 shadow-sm" />
+              </div>
+            </div>
+
+            <div
+              className={`absolute bottom-[76px] ${
+                widgetConfig.position === 'bottom-left' ? 'left-3' : 'right-3'
+              } w-56 max-w-[75%] overflow-hidden rounded-xl border border-black/10 bg-[#141311] shadow-xl`}
+            >
+              <div
+                className="flex items-center gap-2 px-3 py-2"
+                style={{
+                  backgroundColor: widgetConfig.accentColor,
+                  color: getContrastTextColor(widgetConfig.accentColor),
+                }}
+              >
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-black/10">
+                  {previewLogoUrl && failedPreviewLogo !== previewLogoUrl ? (
+                    <img
+                      src={previewLogoUrl}
+                      alt=""
+                      className="h-full w-full object-cover"
+                      onError={() => setFailedPreviewLogo(previewLogoUrl)}
+                    />
+                  ) : (
+                    <MessageCircle className="h-4 w-4" />
+                  )}
+                </span>
+                <span className="truncate text-xs font-semibold">
+                  {bot.knowledgeBase.companyName || bot.botName}
+                </span>
+              </div>
+              <div className="px-3 py-2 text-[10px] text-stone-200">
+                Вітаю! Чим можу допомогти?
+              </div>
+            </div>
+
+            <div
+              className={`absolute bottom-3 ${
+                widgetConfig.position === 'bottom-left' ? 'left-3' : 'right-3'
+              } flex items-center gap-2 ${
+                widgetConfig.position === 'bottom-left'
+                  ? 'flex-row'
+                  : 'flex-row-reverse'
+              }`}
+            >
+              <span
+                className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full shadow-lg"
+                style={{
+                  backgroundColor: widgetConfig.accentColor,
+                  color: getContrastTextColor(widgetConfig.accentColor),
+                }}
+              >
+                {previewLogoUrl && failedPreviewLogo !== previewLogoUrl ? (
+                  <img
+                    src={previewLogoUrl}
+                    alt=""
+                    className="h-full w-full object-cover"
+                    onError={() => setFailedPreviewLogo(previewLogoUrl)}
+                  />
+                ) : (
+                  <MessageCircle className="h-5 w-5" />
+                )}
+              </span>
+              {widgetConfig.launcherGreeting && (
+                <span
+                  className="max-w-[170px] rounded-xl border bg-white px-3 py-2 text-[10px] leading-snug text-stone-700 shadow-lg"
+                  style={{ borderColor: `${widgetConfig.accentColor}66` }}
+                >
+                  {widgetConfig.launcherGreeting}
+                </span>
+              )}
+            </div>
+          </div>
+        </section>
+
         <div className="px-4 py-3.5 border-b border-white/10 flex items-center justify-between gap-2 bg-gradient-to-r from-[#dfc296]/10 via-white/[0.02] to-transparent">
           <div className="flex items-center gap-2 text-sm font-semibold text-[#f7f4ee]">
             <FileJson className="w-4 h-4 text-[#dfc296]" />
@@ -578,6 +1007,111 @@ export function BotEditor({ bot, onUpdateBot }: BotEditorProps) {
           {formattedJson}
         </pre>
       </div>
+
+      {isAiImportOpen && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
+          onClick={() => setIsAiImportOpen(false)}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="ai-kb-import-title"
+            onClick={(event) => event.stopPropagation()}
+            className="glass-card w-full max-w-2xl space-y-5 rounded-3xl border border-[#dfc296]/20 p-5 shadow-2xl sm:p-7"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <div className="mt-0.5 rounded-xl border border-[#dfc296]/25 bg-[#dfc296]/15 p-2 text-[#dfc296]">
+                  <Sparkles className="h-5 w-5" />
+                </div>
+                <div className="space-y-1">
+                  <h2
+                    id="ai-kb-import-title"
+                    className="text-base font-bold text-[#f7f4ee]"
+                  >
+                    AI-імпорт бази знань
+                  </h2>
+                  <p className="text-xs leading-relaxed text-stone-400">
+                    Вставте опис компанії, послуги, прайс-лист, графік роботи
+                    або текст з Instagram — AI автоматично структурує базу
+                    знань.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsAiImportOpen(false)}
+                aria-label="Закрити AI-імпорт"
+                className="rounded-lg p-2 text-stone-400 transition-colors hover:bg-white/10 hover:text-white"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleGenerateKnowledgeBase} className="space-y-4">
+              <div>
+                <label
+                  htmlFor="ai-kb-source-text"
+                  className="mb-1.5 block text-xs font-medium text-stone-300"
+                >
+                  Текст про компанію
+                </label>
+                <textarea
+                  id="ai-kb-source-text"
+                  rows={11}
+                  maxLength={15000}
+                  value={aiImportText}
+                  onChange={(event) => setAiImportText(event.target.value)}
+                  disabled={isGeneratingKnowledgeBase}
+                  placeholder="Вставте сюди опис бізнесу, послуг, ціни, контакти чи графік роботи..."
+                  className="w-full resize-y rounded-xl border border-white/10 bg-[#0e0d0c] px-3.5 py-3 text-sm leading-relaxed text-[#f7f4ee] placeholder:text-stone-500 focus:border-[#dfc296]/60 focus:outline-none focus:ring-2 focus:ring-[#dfc296]/20 disabled:opacity-60"
+                />
+                <p className="mt-1 text-right text-[10px] text-stone-500">
+                  {aiImportText.length.toLocaleString('uk-UA')} / 15 000
+                </p>
+              </div>
+
+              {aiImportError && (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-rose-500/25 bg-rose-500/10 px-3 py-2.5 text-xs text-rose-200"
+                >
+                  {aiImportError}
+                </div>
+              )}
+
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsAiImportOpen(false)}
+                  disabled={isGeneratingKnowledgeBase}
+                  className="rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2.5 text-xs font-medium text-stone-300 transition-colors hover:bg-white/[0.08] disabled:opacity-50"
+                >
+                  Скасувати
+                </button>
+                <button
+                  type="submit"
+                  disabled={!aiImportText.trim() || isGeneratingKnowledgeBase}
+                  className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#ebd4b0] to-[#c7a36e] px-4 py-2.5 text-xs font-bold text-[#12110f] transition-all hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {isGeneratingKnowledgeBase ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Генеруємо...
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="h-4 w-4" />
+                      Згенерувати базу знань
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
     </div>
   );
 }

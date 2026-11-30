@@ -1,7 +1,18 @@
 import { useState, useEffect, useMemo } from 'react';
-import { Building2, Clock, Sparkles, AlertCircle, Loader2 } from 'lucide-react';
+import {
+  Building2,
+  Clock,
+  MessageCircle,
+  Sparkles,
+  AlertCircle,
+  Loader2,
+} from 'lucide-react';
 import type { ChatMessage, PublicBotProfile } from '../types/bot';
-import { fetchPublicBotProfile, fetchPublicConversation } from '../services/geminiApi';
+import {
+  fetchPublicBotProfile,
+  fetchPublicConversation,
+  savePublicVisitorContact,
+} from '../services/geminiApi';
 import { isEmbedMode } from '../utils/shareLink';
 import { ChatArea } from './ChatArea';
 import { AppBackground } from './AppBackground';
@@ -55,11 +66,18 @@ export function PublicChatPage({
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [chatStatus, setChatStatus] = useState<ConversationStatus>('bot');
+  const [failedLogoUrl, setFailedLogoUrl] = useState<string | null>(null);
+  const [visitorContact, setVisitorContact] = useState('');
+  const [contactInput, setContactInput] = useState('');
+  const [isSavingContact, setIsSavingContact] = useState(false);
+  const [contactError, setContactError] = useState<string | null>(null);
   const [conversationError, setConversationError] = useState<string | null>(
     null
   );
   const visitorSessionId = useMemo(() => getVisitorSessionId(botId), [botId]);
   const embed = isEmbedMode();
+  const accentColor = profile?.widgetConfig?.accentColor || '#dfc296';
+  const logoUrl = profile?.widgetConfig?.logoUrl?.trim() || '';
 
   useEffect(() => {
     let isMounted = true;
@@ -126,6 +144,7 @@ export function PublicChatPage({
               : syncedMessages
           );
           setChatStatus(result.status);
+          setVisitorContact(result.visitorContact);
           setConversationError(null);
         }
       } catch (err) {
@@ -152,6 +171,32 @@ export function PublicChatPage({
       if (intervalId !== undefined) window.clearInterval(intervalId);
     };
   }, [profile, visitorSessionId, chatStatus]);
+
+  const handleSaveContact = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const contact = contactInput.trim();
+    if (!profile || !contact || isSavingContact) return;
+
+    setContactError(null);
+    setIsSavingContact(true);
+    try {
+      const savedContact = await savePublicVisitorContact(
+        profile.id,
+        visitorSessionId,
+        contact
+      );
+      setVisitorContact(savedContact);
+      setContactInput('');
+    } catch (err) {
+      setContactError(
+        err instanceof Error
+          ? err.message
+          : 'Не вдалося передати контакт менеджеру.'
+      );
+    } finally {
+      setIsSavingContact(false);
+    }
+  };
 
   if (isLoading) {
     return (
@@ -201,33 +246,61 @@ export function PublicChatPage({
         className={`relative z-10 border-b border-white/10 bg-[#0d0c0b]/90 backdrop-blur-xl ${
           embed ? 'px-4 py-3' : 'px-6 py-3.5'
         } shrink-0`}
+        style={{ borderBottomColor: `${accentColor}40` }}
       >
         <div className="max-w-4xl mx-auto flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <h1 className="text-sm sm:text-base font-bold text-[#f7f4ee] truncate">
-                {profile.companyName || profile.botName}
-              </h1>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-[#dfc296]/15 text-[#dfc296] border border-[#dfc296]/25 shrink-0">
-                {profile.assistantPersonaName}
-              </span>
+          <div className="flex min-w-0 items-center gap-3">
+            <div
+              className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-white/[0.04]"
+              style={{ borderColor: `${accentColor}66`, color: accentColor }}
+            >
+              {logoUrl && failedLogoUrl !== logoUrl ? (
+                <img
+                  src={logoUrl}
+                  alt=""
+                  className="h-full w-full object-cover"
+                  onError={() => setFailedLogoUrl(logoUrl)}
+                />
+              ) : (
+                <MessageCircle className="h-5 w-5" />
+              )}
             </div>
-            {!embed && (
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-stone-400 mt-0.5">
-                {profile.industry && (
-                  <span className="flex items-center gap-1 truncate">
-                    <Building2 className="w-3.5 h-3.5 text-[#dfc296]" />
-                    {profile.industry}
-                  </span>
-                )}
-                {profile.workingHours && (
-                  <span className="hidden md:flex items-center gap-1 truncate">
-                    <Clock className="w-3.5 h-3.5 text-[#98b89c]" />
-                    {profile.workingHours}
-                  </span>
-                )}
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h1 className="text-sm sm:text-base font-bold text-[#f7f4ee] truncate">
+                  {profile.companyName || profile.botName}
+                </h1>
+                <span
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium"
+                  style={{
+                    backgroundColor: `${accentColor}1f`,
+                    borderColor: `${accentColor}40`,
+                    color: accentColor,
+                  }}
+                >
+                  {profile.assistantPersonaName}
+                </span>
               </div>
-            )}
+              {!embed && (
+                <div className="mt-0.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-stone-400">
+                  {profile.industry && (
+                    <span className="flex items-center gap-1 truncate">
+                      <Building2
+                        className="h-3.5 w-3.5"
+                        style={{ color: accentColor }}
+                      />
+                      {profile.industry}
+                    </span>
+                  )}
+                  {profile.workingHours && (
+                    <span className="hidden items-center gap-1 truncate md:flex">
+                      <Clock className="h-3.5 w-3.5 text-[#98b89c]" />
+                      {profile.workingHours}
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
 
           {!embed && (
@@ -256,6 +329,57 @@ export function PublicChatPage({
           chatStatus={chatStatus}
           onChatStatusChange={setChatStatus}
           statusError={conversationError}
+          accentColor={accentColor}
+          footerContent={
+            chatStatus === 'needs_human' || chatStatus === 'human_active' ? (
+              <div
+                className={`${
+                  embed ? 'mx-3.5 mb-2' : 'mx-6 mb-2'
+                } rounded-xl border border-[#7fa885]/25 bg-[#7fa885]/[0.08] p-3`}
+              >
+                {visitorContact ? (
+                  <p className="text-xs text-[#b8d2bb]">
+                    Контакт передано менеджеру:{' '}
+                    <span className="font-semibold">{visitorContact}</span>
+                  </p>
+                ) : (
+                  <form onSubmit={handleSaveContact} className="space-y-2">
+                    <label
+                      htmlFor="visitor-contact"
+                      className="block text-xs leading-relaxed text-stone-300"
+                    >
+                      Залиште контакт, щоб менеджер міг зв’язатися з вами, якщо
+                      ви закриєте сторінку
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        id="visitor-contact"
+                        type="text"
+                        value={contactInput}
+                        onChange={(event) => setContactInput(event.target.value)}
+                        maxLength={120}
+                        disabled={isSavingContact}
+                        placeholder="Телефон, @telegram або email"
+                        className="min-w-0 flex-1 rounded-lg border border-white/10 bg-[#0e0d0c] px-3 py-2 text-xs text-[#f7f4ee] placeholder:text-stone-500 focus:border-[#7fa885]/50 focus:outline-none disabled:opacity-50"
+                      />
+                      <button
+                        type="submit"
+                        disabled={!contactInput.trim() || isSavingContact}
+                        className="shrink-0 rounded-lg bg-[#7fa885] px-3 py-2 text-xs font-semibold text-[#111713] transition-colors hover:bg-[#91b497] disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        {isSavingContact ? 'Надсилання...' : 'Надіслати'}
+                      </button>
+                    </div>
+                    {contactError && (
+                      <p role="alert" className="text-xs text-rose-200">
+                        {contactError}
+                      </p>
+                    )}
+                  </form>
+                )}
+              </div>
+            ) : null
+          }
         />
       </main>
     </div>

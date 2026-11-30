@@ -26,6 +26,19 @@ interface StoredBot {
     industry?: unknown;
     workingHours?: unknown;
   };
+  widgetConfig?: {
+    accentColor?: unknown;
+    position?: unknown;
+    launcherGreeting?: unknown;
+    logoUrl?: unknown;
+  };
+}
+
+interface WidgetConfig {
+  accentColor: string;
+  position: 'bottom-right' | 'bottom-left';
+  launcherGreeting: string;
+  logoUrl: string;
 }
 
 interface PublicBotProfile {
@@ -36,9 +49,16 @@ interface PublicBotProfile {
   companyName: string;
   industry: string;
   workingHours: string;
+  widgetConfig: WidgetConfig;
 }
 
 const VALID_ID_REGEX = /^[a-zA-Z0-9_-]{4,64}$/;
+const DEFAULT_WIDGET_CONFIG: WidgetConfig = {
+  accentColor: '#dfc296',
+  position: 'bottom-right',
+  launcherGreeting: 'Маєте питання? Підкажу за 10 сек',
+  logoUrl: '',
+};
 
 function jsonResponse(body: unknown, status: number): Response {
   return new Response(JSON.stringify(body), {
@@ -52,6 +72,28 @@ function jsonResponse(body: unknown, status: number): Response {
 
 function asString(value: unknown): string {
   return typeof value === 'string' ? value : '';
+}
+
+function getWidgetConfig(config: StoredBot['widgetConfig']): WidgetConfig {
+  const accentColor = asString(config?.accentColor);
+  const position = config?.position;
+  const launcherGreeting = config?.launcherGreeting;
+  const logoUrl = asString(config?.logoUrl).trim();
+
+  return {
+    accentColor: /^#[\da-f]{6}$/i.test(accentColor)
+      ? accentColor
+      : DEFAULT_WIDGET_CONFIG.accentColor,
+    position:
+      position === 'bottom-left' || position === 'bottom-right'
+        ? position
+        : DEFAULT_WIDGET_CONFIG.position,
+    launcherGreeting:
+      typeof launcherGreeting === 'string'
+        ? launcherGreeting
+        : DEFAULT_WIDGET_CONFIG.launcherGreeting,
+    logoUrl: /^https?:\/\//i.test(logoUrl) ? logoUrl : '',
+  };
 }
 
 export async function onRequestGet(context: {
@@ -119,6 +161,7 @@ export async function onRequestGet(context: {
       companyName: asString(stored.knowledgeBase?.companyName),
       industry: asString(stored.knowledgeBase?.industry),
       workingHours: asString(stored.knowledgeBase?.workingHours),
+      widgetConfig: getWidgetConfig(stored.widgetConfig),
     };
 
     return jsonResponse(publicProfile, 200);

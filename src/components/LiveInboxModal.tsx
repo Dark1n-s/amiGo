@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Headset, Send, X } from 'lucide-react';
+import { Check, Copy, Headset, Send, X } from 'lucide-react';
 import type { BotConfig } from '../types/bot';
 import type {
   ConversationMessage,
@@ -47,11 +47,26 @@ export function LiveInboxModal({
   const [reply, setReply] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [copiedContactId, setCopiedContactId] = useState<string | null>(null);
 
   const selectedConversation =
     conversations.find((conversation) => conversation.id === selectedId) ||
     conversations[0] ||
     null;
+  const selectedVisitorContact = selectedConversation?.visitorContact;
+
+  const handleCopyContact = async (
+    conversationId: string,
+    contact: string
+  ) => {
+    setActionError(null);
+    try {
+      await navigator.clipboard.writeText(contact);
+      setCopiedContactId(conversationId);
+    } catch {
+      setActionError('Не вдалося скопіювати контакт.');
+    }
+  };
 
   const handleReply = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -161,46 +176,76 @@ export function LiveInboxModal({
                   );
                   const isSelected =
                     conversation.id === selectedConversation?.id;
+                  const visitorContact = conversation.visitorContact;
                   return (
-                    <button
+                    <div
                       key={conversation.id}
-                      type="button"
-                      onClick={() => {
-                        setSelectedId(conversation.id);
-                        setReply('');
-                        setActionError(null);
-                      }}
-                      className={`w-full text-left p-3 rounded-xl border transition-colors cursor-pointer ${
+                      className={`rounded-xl border transition-colors ${
                         isSelected
                           ? 'bg-[#dfc296]/10 border-[#dfc296]/25'
                           : 'bg-transparent border-transparent hover:bg-white/[0.04]'
                       }`}
                     >
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="text-sm font-semibold text-[#f7f4ee] truncate">
-                          {conversation.visitor_label || 'Клієнт'}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedId(conversation.id);
+                          setReply('');
+                          setActionError(null);
+                        }}
+                        className="w-full text-left p-3 rounded-xl cursor-pointer"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="text-sm font-semibold text-[#f7f4ee] truncate">
+                            {conversation.visitor_label || 'Клієнт'}
+                          </span>
+                          <span
+                            className={`shrink-0 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                              conversation.status === 'needs_human'
+                                ? 'bg-rose-500/15 text-rose-200 border-rose-400/25'
+                                : conversation.status === 'human_active'
+                                ? 'bg-[#7fa885]/15 text-[#b8d2bb] border-[#7fa885]/25'
+                                : 'bg-white/5 text-stone-400 border-white/10'
+                            }`}
+                          >
+                            {getStatusLabel(conversation.status)}
+                          </span>
+                        </div>
+                        <span className="block mt-1 text-[11px] text-stone-500 truncate">
+                          {bot?.botName || conversation.bot_id}
                         </span>
-                        <span
-                          className={`shrink-0 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
-                            conversation.status === 'needs_human'
-                              ? 'bg-rose-500/15 text-rose-200 border-rose-400/25'
-                              : conversation.status === 'human_active'
-                              ? 'bg-[#7fa885]/15 text-[#b8d2bb] border-[#7fa885]/25'
-                              : 'bg-white/5 text-stone-400 border-white/10'
-                          }`}
-                        >
-                          {getStatusLabel(conversation.status)}
-                        </span>
-                      </div>
-                      <span className="block mt-1 text-[11px] text-stone-500 truncate">
-                        {bot?.botName || conversation.bot_id}
-                      </span>
-                      {conversation.escalation_reason && (
-                        <span className="block mt-1.5 text-xs text-amber-200/80 line-clamp-2">
-                          {conversation.escalation_reason}
-                        </span>
+                        {conversation.escalation_reason && (
+                          <span className="block mt-1.5 text-xs text-amber-200/80 line-clamp-2">
+                            {conversation.escalation_reason}
+                          </span>
+                        )}
+                      </button>
+                      {visitorContact && (
+                        <div className="flex items-center gap-1 px-3 pb-3">
+                          <span className="min-w-0 flex-1 truncate rounded-full border border-[#7fa885]/25 bg-[#7fa885]/10 px-2 py-1 text-[10px] text-[#b8d2bb]">
+                            {conversation.visitorContact}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void handleCopyContact(
+                                conversation.id,
+                                visitorContact
+                              )
+                            }
+                            aria-label="Скопіювати контакт клієнта"
+                            title="Скопіювати контакт"
+                            className="rounded-md p-1.5 text-stone-400 transition-colors hover:bg-white/10 hover:text-white"
+                          >
+                            {copiedContactId === conversation.id ? (
+                              <Check className="h-3.5 w-3.5 text-[#98b89c]" />
+                            ) : (
+                              <Copy className="h-3.5 w-3.5" />
+                            )}
+                          </button>
+                        </div>
                       )}
-                    </button>
+                    </div>
                   );
                 })
               )}
@@ -221,6 +266,31 @@ export function LiveInboxModal({
                         ? ` · ${selectedConversation.escalation_reason}`
                         : ''}
                     </p>
+                    {selectedVisitorContact && (
+                      <div className="mt-2 flex items-center gap-1.5">
+                        <span className="max-w-[220px] truncate rounded-full border border-[#7fa885]/25 bg-[#7fa885]/10 px-2.5 py-1 text-[10px] text-[#b8d2bb]">
+                          Контакт: {selectedVisitorContact}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void handleCopyContact(
+                              selectedConversation.id,
+                              selectedVisitorContact
+                            )
+                          }
+                          aria-label="Скопіювати контакт клієнта"
+                          title="Скопіювати контакт"
+                          className="rounded-md p-1.5 text-stone-400 transition-colors hover:bg-white/10 hover:text-white"
+                        >
+                          {copiedContactId === selectedConversation.id ? (
+                            <Check className="h-3.5 w-3.5 text-[#98b89c]" />
+                          ) : (
+                            <Copy className="h-3.5 w-3.5" />
+                          )}
+                        </button>
+                      </div>
+                    )}
                   </div>
                   <button
                     type="button"

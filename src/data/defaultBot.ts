@@ -1,13 +1,24 @@
 import type { BotConfig } from '../types/bot';
 
+export const DEFAULT_BOT_NAME = 'amiGo Консультант';
+export const DEFAULT_ASSISTANT_PERSONA_NAME = 'amiGo';
+export const DEFAULT_WELCOME_MESSAGE =
+  'Вітаю! Я віртуальний консультант. Підкажу по послугах, вартості та термінах виконання. Що вас цікавить?';
+
 export function createDefaultBot(customName?: string): BotConfig {
   return {
     id: crypto.randomUUID(),
-    botName: customName || 'amiGo Консультант',
-    assistantPersonaName: 'amiGo',
+    botName: customName || DEFAULT_BOT_NAME,
+    telegramChatId: '',
+    widgetConfig: {
+      accentColor: '#dfc296',
+      position: 'bottom-right',
+      launcherGreeting: 'Маєте питання? Підкажу за 10 сек',
+      logoUrl: '',
+    },
+    assistantPersonaName: DEFAULT_ASSISTANT_PERSONA_NAME,
     tone: 'friendly',
-    welcomeMessage:
-      'Вітаю! Я віртуальний консультант. Підкажу по послугах, вартості та термінах виконання. Що вас цікавить?',
+    welcomeMessage: DEFAULT_WELCOME_MESSAGE,
     model: 'gemini-3.8-flash',
     knowledgeBase: {
       companyName: 'Finita Studio',

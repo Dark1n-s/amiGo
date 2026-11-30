@@ -1,3 +1,5 @@
+import { sendEscalationTelegramAlert } from '../utils/telegram';
+
 interface KVNamespaceLike {
   get: (key: string) => Promise<string | null>;
   put?: (key: string, value: string) => Promise<void>;
@@ -10,6 +12,7 @@ interface Env {
   GROQ_API_KEYS?: string;
   GEMINI_API_KEY?: string;
   GEMINI_API_KEYS?: string;
+  TELEGRAM_BOT_TOKEN?: string;
 }
 
 interface IncomingMessage {
@@ -48,6 +51,8 @@ interface D1DatabaseLike {
 }
 
 interface StoredBot {
+  botName?: string;
+  telegramChatId?: string;
   assistantPersonaName: string;
   tone: string;
   model?: string;
@@ -465,6 +470,7 @@ function isExplicitHandoffRequest(message: string): boolean {
 export async function onRequestPost(context: {
   request: Request;
   env: Env;
+  waitUntil?: (promise: Promise<unknown>) => void;
 }): Promise<Response> {
   const startedAt = Date.now();
 
@@ -632,6 +638,21 @@ export async function onRequestPost(context: {
             'Клієнт попросив з’єднати з менеджером',
             Date.now()
           );
+          if (conversation.status !== 'needs_human') {
+            const alert = sendEscalationTelegramAlert(context.env, {
+              chatId: activeBot.telegramChatId,
+              botName: activeBot.botName || activeBot.assistantPersonaName,
+              botId: body.botId,
+              reason: 'Клієнт попросив з’єднати з менеджером',
+              lastMessage: userMessage,
+              originUrl: new URL(context.request.url).origin,
+            });
+            if (context.waitUntil) {
+              context.waitUntil(alert);
+            } else {
+              await alert;
+            }
+          }
           return new Response(
             JSON.stringify({ reply, status: 'needs_human', messageId }),
             { status: 200, headers: { 'Content-Type': 'application/json' } }
@@ -732,6 +753,25 @@ export async function onRequestPost(context: {
           savedEscalationReason,
           Date.now()
         );
+        if (
+          status === 'needs_human' &&
+          conversation.status !== 'needs_human' &&
+          conversation.status !== 'human_active'
+        ) {
+          const alert = sendEscalationTelegramAlert(context.env, {
+            chatId: activeBot.telegramChatId,
+            botName: activeBot.botName || activeBot.assistantPersonaName,
+            botId: body.botId || '',
+            reason: savedEscalationReason || '',
+            lastMessage: userMessage,
+            originUrl: new URL(context.request.url).origin,
+          });
+          if (context.waitUntil) {
+            context.waitUntil(alert);
+          } else {
+            await alert;
+          }
+        }
       }
 
       return buildSuccessResponse(

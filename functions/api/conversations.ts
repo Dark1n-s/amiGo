@@ -14,6 +14,7 @@ interface ConversationRow {
   bot_id: string;
   owner_id: string;
   visitor_label: string;
+  visitorContact: string | null;
   status: ConversationStatus;
   escalation_reason: string | null;
   messages_json: string;
@@ -57,6 +58,7 @@ function toConversation(row: ConversationRow) {
     bot_id: row.bot_id,
     owner_id: row.owner_id,
     visitor_label: row.visitor_label,
+    visitorContact: row.visitorContact,
     status: row.status,
     escalation_reason: row.escalation_reason,
     messages,
@@ -97,7 +99,7 @@ export async function onRequestGet(context: {
 
     const { results } = await auth.db
       .prepare(
-        "SELECT id, bot_id, owner_id, visitor_label, status, escalation_reason, messages_json, updated_at FROM conversations WHERE owner_id = ? ORDER BY CASE status WHEN 'needs_human' THEN 0 WHEN 'human_active' THEN 1 ELSE 2 END, updated_at DESC"
+        "SELECT id, bot_id, owner_id, visitor_label, status, escalation_reason, messages_json, visitor_contact as visitorContact, updated_at FROM conversations WHERE owner_id = ? ORDER BY CASE status WHEN 'needs_human' THEN 0 WHEN 'human_active' THEN 1 ELSE 2 END, updated_at DESC"
       )
       .bind(auth.session.sub)
       .all<ConversationRow>();
@@ -133,7 +135,7 @@ export async function onRequestPost(context: {
 
     const conversation = await auth.db
       .prepare(
-        'SELECT id, bot_id, owner_id, visitor_label, status, escalation_reason, messages_json, updated_at FROM conversations WHERE id = ? AND owner_id = ?'
+        'SELECT id, bot_id, owner_id, visitor_label, status, escalation_reason, messages_json, visitor_contact as visitorContact, updated_at FROM conversations WHERE id = ? AND owner_id = ?'
       )
       .bind(conversationId, auth.session.sub)
       .first<ConversationRow>();
@@ -193,6 +195,7 @@ export async function onRequestPost(context: {
         bot_id: conversation.bot_id,
         owner_id: conversation.owner_id,
         visitor_label: conversation.visitor_label,
+        visitorContact: conversation.visitorContact,
         status,
         escalation_reason: escalationReason,
         messages,

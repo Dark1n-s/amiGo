@@ -1,3 +1,5 @@
+import { sendEscalationTelegramAlert } from '../utils/telegram';
+
 type ConversationStatus = 'bot' | 'needs_human' | 'human_active';
 
 interface ConversationMessage {
@@ -12,6 +14,7 @@ interface ConversationRow {
   bot_id: string;
   owner_id: string;
   visitor_label: string;
+  visitorContact: string | null;
   status: ConversationStatus;
   escalation_reason: string | null;
   messages_json: string;
@@ -30,6 +33,12 @@ interface D1DatabaseLike {
 
 interface Env {
   DB?: D1DatabaseLike;
+  TELEGRAM_BOT_TOKEN?: string;
+}
+
+interface StoredBotConfig {
+  botName?: string;
+  telegramChatId?: string;
 }
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -67,14 +76,19 @@ export async function onRequestGet(context: {
     }
 
     const conversation = await context.env.DB.prepare(
-      'SELECT status, messages_json FROM conversations WHERE id = ?'
+      'SELECT status, messages_json, visitor_contact as visitorContact FROM conversations WHERE id = ?'
     )
       .bind(`${botId}_${sessionId}`)
-      .first<{ status: ConversationStatus; messages_json: string }>();
+      .first<{
+        status: ConversationStatus;
+        messages_json: string;
+        visitorContact: string | null;
+      }>();
 
     return jsonResponse({
       status: conversation?.status || 'bot',
       messages: conversation ? parseMessages(conversation.messages_json) : [],
+      visitorContact: conversation?.visitorContact || '',
     });
   } catch {
     return jsonResponse({ error: 'Не вдалося оновити стан діалогу.' }, 500);
@@ -84,6 +98,7 @@ export async function onRequestGet(context: {
 export async function onRequestPost(context: {
   request: Request;
   env: Env;
+  waitUntil?: (promise: Promise<unknown>) => void;
 }): Promise<Response> {
   try {
     if (!context.env.DB) {
@@ -94,26 +109,43 @@ export async function onRequestPost(context: {
       botId?: string;
       sessionId?: string;
       action?: string;
+      contact?: unknown;
     };
     const botId = typeof body.botId === 'string' ? body.botId.trim() : '';
     const sessionId =
       typeof body.sessionId === 'string' ? body.sessionId.trim() : '';
-    if (!botId || !sessionId || body.action !== 'escalate') {
+    if (
+      !botId ||
+      !sessionId ||
+      (body.action !== 'escalate' && body.action !== 'save_contact')
+    ) {
       return jsonResponse({ error: 'Некоректний запит виклику менеджера.' }, 400);
     }
 
+    const contact =
+      typeof body.contact === 'string' ? body.contact.trim() : '';
+    if (
+      body.action === 'save_contact' &&
+      (!contact || contact.length > 120)
+    ) {
+      return jsonResponse(
+        { error: 'Контакт має містити від 1 до 120 символів.' },
+        400
+      );
+    }
+
     const bot = await context.env.DB.prepare(
-      'SELECT owner_id FROM bots WHERE id = ?'
+      'SELECT owner_id, config_json FROM bots WHERE id = ?'
     )
       .bind(botId)
-      .first<{ owner_id: string }>();
+      .first<{ owner_id: string; config_json: string }>();
     if (!bot) {
       return jsonResponse({ error: 'Бота не знайдено.' }, 404);
     }
 
     const conversationId = `${botId}_${sessionId}`;
     const current = await context.env.DB.prepare(
-      'SELECT id, bot_id, owner_id, visitor_label, status, escalation_reason, messages_json, updated_at FROM conversations WHERE id = ?'
+      'SELECT id, bot_id, owner_id, visitor_label, status, escalation_reason, messages_json, visitor_contact as visitorContact, updated_at FROM conversations WHERE id = ?'
     )
       .bind(conversationId)
       .first<ConversationRow>();
@@ -124,6 +156,28 @@ export async function onRequestPost(context: {
       return jsonResponse({ error: 'Немає прав доступу до цього діалогу.' }, 403);
     }
 
+    if (body.action === 'save_contact') {
+      const now = Date.now();
+      await context.env.DB.prepare(
+        'INSERT INTO conversations (id, bot_id, owner_id, visitor_label, status, escalation_reason, messages_json, visitor_contact, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET visitor_contact = excluded.visitor_contact, updated_at = excluded.updated_at'
+      )
+        .bind(
+          conversationId,
+          botId,
+          bot.owner_id,
+          current?.visitor_label || `Клієнт ${sessionId.slice(0, 8)}`,
+          current?.status || 'bot',
+          current?.escalation_reason || null,
+          current?.messages_json || '[]',
+          contact,
+          now
+        )
+        .run();
+
+      return jsonResponse({ ok: true, visitorContact: contact });
+    }
+
+    const botConfig = JSON.parse(bot.config_json) as StoredBotConfig;
     const messages = current ? parseMessages(current.messages_json) : [];
     const confirmation =
       'Ваш запит передано менеджеру. Він приєднається до чату найближчим часом.';
@@ -143,7 +197,7 @@ export async function onRequestPost(context: {
       current?.visitor_label || `Клієнт ${sessionId.slice(0, 8)}`;
 
     await context.env.DB.prepare(
-      'INSERT INTO conversations (id, bot_id, owner_id, visitor_label, status, escalation_reason, messages_json, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET status = excluded.status, escalation_reason = excluded.escalation_reason, messages_json = excluded.messages_json, updated_at = excluded.updated_at'
+      'INSERT INTO conversations (id, bot_id, owner_id, visitor_label, status, escalation_reason, messages_json, visitor_contact, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET status = excluded.status, escalation_reason = excluded.escalation_reason, messages_json = excluded.messages_json, updated_at = excluded.updated_at'
     )
       .bind(
         conversationId,
@@ -153,9 +207,32 @@ export async function onRequestPost(context: {
         'needs_human',
         escalationReason,
         JSON.stringify(messages),
+        current?.visitorContact || null,
         now
       )
       .run();
+
+    if (
+      current?.status !== 'needs_human' &&
+      current?.status !== 'human_active'
+    ) {
+      const lastMessage =
+        [...messages].reverse().find((message) => message.role === 'user')
+          ?.text || '';
+      const alert = sendEscalationTelegramAlert(context.env, {
+        chatId: botConfig.telegramChatId,
+        botName: botConfig.botName || 'amiGo',
+        botId,
+        reason: escalationReason,
+        lastMessage,
+        originUrl: new URL(context.request.url).origin,
+      });
+      if (context.waitUntil) {
+        context.waitUntil(alert);
+      } else {
+        await alert;
+      }
+    }
 
     return jsonResponse({ status: 'needs_human', messages });
   } catch {

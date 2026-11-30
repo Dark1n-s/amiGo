@@ -1,4 +1,9 @@
-import type { BotConfig, ChatMessage, PublicBotProfile } from '../types/bot';
+import type {
+  BotConfig,
+  ChatMessage,
+  KnowledgeBase,
+  PublicBotProfile,
+} from '../types/bot';
 import type {
   ConversationRecord,
   ConversationStatus,
@@ -9,6 +14,15 @@ export interface PublicMessageResult {
   status?: ConversationStatus;
   silent?: boolean;
   messageId?: string;
+}
+
+export interface GeneratedKnowledgeBase {
+  knowledgeBase: KnowledgeBase;
+  suggestions: {
+    botName?: string;
+    assistantPersonaName?: string;
+    welcomeMessage?: string;
+  };
 }
 
 export async function publishBotToKv(bot: BotConfig): Promise<string> {
@@ -85,6 +99,30 @@ export async function sendStudioMessage(
   return data.reply;
 }
 
+export async function generateKnowledgeBaseFromText(
+  rawText: string
+): Promise<GeneratedKnowledgeBase> {
+  const response = await fetch('/api/generate-kb', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ rawText }),
+  });
+  const data = (await response.json().catch(() => null)) as
+    | (GeneratedKnowledgeBase & { error?: string })
+    | null;
+
+  if (!data || !response.ok || !data.knowledgeBase) {
+    throw new Error(
+      data?.error || 'Не вдалося згенерувати базу знань.'
+    );
+  }
+
+  return {
+    knowledgeBase: data.knowledgeBase,
+    suggestions: data.suggestions || {},
+  };
+}
+
 export async function sendPublicMessage(
   botId: string,
   sessionId: string,
@@ -121,12 +159,17 @@ export async function sendPublicMessage(
 export async function fetchPublicConversation(
   botId: string,
   sessionId: string
-): Promise<{ status: ConversationStatus; messages: ConversationRecord['messages'] }> {
+): Promise<{
+  status: ConversationStatus;
+  messages: ConversationRecord['messages'];
+  visitorContact: string;
+}> {
   const params = new URLSearchParams({ botId, sessionId });
   const response = await fetch(`/api/conversation-sync?${params}`);
   const data = (await response.json()) as {
     status?: ConversationStatus;
     messages?: ConversationRecord['messages'];
+    visitorContact?: string | null;
     error?: string;
   };
 
@@ -134,7 +177,39 @@ export async function fetchPublicConversation(
     throw new Error(data.error || 'Не вдалося оновити стан розмови.');
   }
 
-  return { status: data.status, messages: data.messages };
+  return {
+    status: data.status,
+    messages: data.messages,
+    visitorContact: data.visitorContact || '',
+  };
+}
+
+export async function savePublicVisitorContact(
+  botId: string,
+  sessionId: string,
+  contact: string
+): Promise<string> {
+  const response = await fetch('/api/conversation-sync', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      botId,
+      sessionId,
+      action: 'save_contact',
+      contact,
+    }),
+  });
+  const data = (await response.json()) as {
+    ok?: boolean;
+    visitorContact?: string;
+    error?: string;
+  };
+
+  if (!response.ok || !data.ok || typeof data.visitorContact !== 'string') {
+    throw new Error(data.error || 'Не вдалося передати контакт менеджеру.');
+  }
+
+  return data.visitorContact;
 }
 
 export async function requestPublicManager(

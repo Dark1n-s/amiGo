@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
+import type { ReactNode } from 'react';
 import ReactMarkdown from 'react-markdown';
 import {
   Send,
@@ -18,6 +19,7 @@ import type {
   ConversationMessage,
   ConversationStatus,
 } from '../types/conversations';
+import { getContrastTextColor } from '../utils/color';
 
 interface ChatAreaProps {
   publicBotId?: string;
@@ -31,6 +33,8 @@ interface ChatAreaProps {
   chatStatus?: ConversationStatus;
   onChatStatusChange?: (status: ConversationStatus) => void;
   statusError?: string | null;
+  footerContent?: ReactNode;
+  accentColor?: string;
 }
 
 const QUICK_PROMPTS = [
@@ -51,6 +55,8 @@ export function ChatArea({
   chatStatus = 'bot',
   onChatStatusChange,
   statusError,
+  footerContent,
+  accentColor,
 }: ChatAreaProps) {
   const [inputValue, setInputValue] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -287,6 +293,15 @@ export function ChatArea({
                     ? 'bg-[#7fa885]/10 border border-[#7fa885]/30 text-stone-100 rounded-tl-sm'
                     : 'glass-card text-stone-200 rounded-tl-sm'
                 }`}
+                style={
+                  isUser && publicBotId && accentColor
+                    ? {
+                        backgroundColor: accentColor,
+                        borderColor: accentColor,
+                        color: getContrastTextColor(accentColor),
+                      }
+                    : undefined
+                }
               >
                 <div
                   className={`flex items-center justify-between gap-3 text-[11px] mb-1 ${
@@ -386,6 +401,8 @@ export function ChatArea({
         </div>
       )}
 
+      {footerContent}
+
       <form
         onSubmit={handleFormSubmit}
         className={`p-2 pl-3.5 ${
@@ -409,7 +426,19 @@ export function ChatArea({
         <button
           type="submit"
           disabled={!inputValue.trim() || isLoading}
-          className="p-2 rounded-xl bg-gradient-to-r from-[#ebd4b0] to-[#c7a36e] hover:brightness-105 active:scale-95 disabled:from-stone-800 disabled:to-stone-800 disabled:text-stone-600 text-[#12110f] shadow-md shadow-[#dfc296]/15 disabled:shadow-none transition-all duration-200 cursor-pointer disabled:cursor-not-allowed shrink-0"
+          className={`p-2 rounded-xl ${
+            publicBotId && accentColor
+              ? 'hover:brightness-105 active:scale-95 disabled:bg-stone-800 disabled:text-stone-600'
+              : 'bg-gradient-to-r from-[#ebd4b0] to-[#c7a36e] hover:brightness-105 active:scale-95 disabled:from-stone-800 disabled:to-stone-800 disabled:text-stone-600'
+          } shadow-md shadow-[#dfc296]/15 disabled:shadow-none transition-all duration-200 cursor-pointer disabled:cursor-not-allowed shrink-0`}
+          style={
+            publicBotId && accentColor && inputValue.trim() && !isLoading
+              ? {
+                  backgroundColor: accentColor,
+                  color: getContrastTextColor(accentColor),
+                }
+              : undefined
+          }
         >
           <Send className="w-4 h-4" />
         </button>

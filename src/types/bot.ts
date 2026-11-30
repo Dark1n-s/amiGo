@@ -29,10 +29,19 @@ export interface KnowledgeBase {
   customRules: string;
 }
 
+export interface WidgetConfig {
+  accentColor: string;
+  position: 'bottom-right' | 'bottom-left';
+  launcherGreeting: string;
+  logoUrl?: string;
+}
+
 export interface BotConfig {
   id: string;
   publishedId?: string;
   botName: string;
+  telegramChatId?: string;
+  widgetConfig?: WidgetConfig;
   assistantPersonaName: string;
   tone: 'friendly' | 'formal' | 'concise';
   welcomeMessage: string;
@@ -49,4 +58,5 @@ export interface PublicBotProfile {
   companyName: string;
   industry: string;
   workingHours: string;
+  widgetConfig?: WidgetConfig;
 }
