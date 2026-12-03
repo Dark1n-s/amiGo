@@ -1,775 +1,851 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
+  ArrowDown,
   ArrowRight,
-  ChevronDown,
-  FileJson,
-  ShieldCheck,
-  Layers,
-  Zap,
+  Bell,
   Check,
+  ChevronDown,
+  Code2,
+  Database,
+  Globe2,
+  Headset,
+  KeyRound,
+  MousePointer2,
+  Send,
+  ShieldCheck,
   Sparkles,
-  Globe,
-  MessageSquare,
-  Cpu,
-  Plus,
-  Minus,
-  Terminal,
-  Rocket,
+  Timer,
+  Zap,
 } from 'lucide-react';
-import { AppBackground } from './AppBackground';
 import { BrandLogo } from './BrandLogo';
 
 interface LandingPageProps {
   onStart: (initialTab: 'chat' | 'builder') => void;
 }
 
-const ROLLING_PHRASES = [
-  'ніколи не спить',
-  'відповідає за 2 секунди',
-  'знає кожну деталь прайсу',
-  'не вигадує зайвого',
-  'працює 24/7 без вихідних',
+type PresetKey = 'studio' | 'clinic' | 'auto';
+
+const DRUM_PHRASES = [
+  'відповідає за 1 секунду',
+  'збирає контакти 24/7',
+  'передає ліди в Telegram',
+  'знає весь ваш прайс',
 ];
 
-const EXTENDED_PHRASES = [...ROLLING_PHRASES, ROLLING_PHRASES[0]];
-
-type NicheKey = 'studio' | 'clinic' | 'shop';
-
-const NICHE_DEMOS: Record<
-  NicheKey,
+const PRESETS: Record<
+  PresetKey,
   {
     label: string;
     company: string;
     persona: string;
-    jsonSnippet: string;
-    userQuestion: string;
-    botAnswer: string;
+    prompts: string[];
+    replies: string[];
   }
 > = {
   studio: {
     label: 'Веб-студія',
     company: 'Finita Studio',
-    persona: 'Максим',
-    jsonSnippet: `{
-  "companyName": "Finita Studio",
-  "services": [
-    {
-      "name": "Лендінг під ключ",
-      "price": "від 450$",
-      "duration": "5-7 робочих днів"
-    }
-  ],
-  "customRules": "Пропонуй безкоштовний аудит макета."
-}`,
-    userQuestion: 'Скільки коштує лендінг і як швидко ви його зробите?',
-    botAnswer:
-      'Розробка лендінгу під ключ коштує від 450$ і займає 5–7 робочих днів. Якщо у вас уже є прототип або ідея — можемо провести безкоштовний аудит перед стартом.',
+    persona: 'Марія',
+    prompts: [
+      'Які послуги та ціни?',
+      'З’єднайте з живим менеджером',
+      'Мій телефон +380991234567',
+    ],
+    replies: [
+      'Створюємо лендінги від 450$ та корпоративні сайти від 900$. Напишіть, який формат вам потрібен — зорієнтую за термінами.',
+      'Звісно. Передаю діалог менеджеру команди — він скоро долучиться.',
+      'Дякую! Передала ваш номер менеджеру, щоб він міг зв’язатися з вами.',
+    ],
   },
   clinic: {
-    label: 'Клініка',
+    label: 'Стоматологія',
     company: 'Dentis Pro',
     persona: 'Олена',
-    jsonSnippet: `{
-  "companyName": "Dentis Pro",
-  "workingHours": "Пн-Сб: 09:00 - 20:00",
-  "services": [
-    {
-      "name": "Професійна гігієна AirFlow",
-      "price": "1 800 грн",
-      "duration": "45 хв"
-    }
-  ]
-}`,
-    userQuestion: 'Чи працюєте ви у суботу і скільки коштує чистка зубів?',
-    botAnswer:
-      'Так, у суботу ми працюємо з 09:00 до 20:00. Професійна гігієна AirFlow коштує 1 800 грн і триває 45 хвилин.',
+    prompts: [
+      'Які послуги та ціни?',
+      'З’єднайте з живим менеджером',
+      'Мій телефон +380991234567',
+    ],
+    replies: [
+      'Проводимо професійну гігієну AirFlow за 1 800 грн. Прийом триває близько 45 хвилин. Підібрати зручний час?',
+      'Звісно. Передаю діалог адміністратору клініки — він скоро долучиться.',
+      'Дякую! Передала ваш номер адміністратору, щоб він міг зв’язатися з вами.',
+    ],
   },
-  shop: {
-    label: 'Онлайн-магазин',
-    company: 'Nordic Gear',
-    persona: 'Тарас',
-    jsonSnippet: `{
-  "companyName": "Nordic Gear",
-  "faq": [
-    {
-      "question": "Умови доставки",
-      "answer": "Нова Пошта 1-2 дні. Від 2500 грн — безкоштовно."
-    }
-  ],
-  "customRules": "Не обіцяй знижки без промокоду."
-}`,
-    userQuestion: 'Якщо замовлю рюкзак за 3200 грн, доставка буде платна?',
-    botAnswer:
-      'Для замовлень від 2 500 грн доставка Новою Поштою безкоштовна. Відправка займає 1–2 дні.',
+  auto: {
+    label: 'Автосервіс',
+    company: 'Northline Garage',
+    persona: 'Андрій',
+    prompts: [
+      'Які послуги та ціни?',
+      'З’єднайте з живим менеджером',
+      'Мій телефон +380991234567',
+    ],
+    replies: [
+      'Виконуємо діагностику, технічне обслуговування та ремонт ходової. Вартість залежить від моделі авто — підкажіть марку й рік випуску.',
+      'Звісно. Передаю діалог майстру-приймальнику — він скоро долучиться.',
+      'Дякую! Передала ваш номер майстру-приймальнику для зв’язку.',
+    ],
   },
 };
 
+interface DemoMessage {
+  role: 'visitor' | 'assistant';
+  text: string;
+}
+
 const FAQ_ITEMS = [
   {
-    question: 'Чи може ШІ-менеджер вигадати ціну або неіснуючу послугу?',
+    question: 'Чи потрібні навички програмування для запуску?',
     answer:
-      'Ні. Системна інструкція жорстко обмежує модель виключно переданим JSON-об’єктом компанії. Якщо клієнт запитує інформацію, якої немає в базі знань, бот ввічливо повідомляє про це та надає контакти живого менеджера.',
+      'Ні. Додайте послуги вручну або імпортуйте прайс звичайним текстом. Для сайту скопіюйте один рядок script-коду з amiGo та вставте його перед закривальним тегом body.',
   },
   {
-    question: 'Як захищений API-ключ при передачі посилання клієнтам?',
+    question: 'Де зберігаються дані та AI-ключі?',
     answer:
-      'Публічне посилання містить лише стиснуту конфігурацію бази знань. Усі запити від клієнтів проходять через серверний Edge-проксі (/api/chat) у Cloudflare, де ключ зберігається у зашифрованому середовищі і ніколи не потрапляє в браузер.',
+      'Конфігурації ботів зберігаються у Cloudflare D1, опубліковані профілі кешуються у Workers KV. Ключі AI-провайдерів використовуються на серверному боці та не передаються відвідувачам.',
   },
   {
-    question: 'Чи потрібна реєстрація або зовнішня база даних?',
+    question: 'Чи можна налаштувати віджет під бренд компанії?',
     answer:
-      'Система побудована за принципом Local-First та Zero-Database. Ваші проєкти зберігаються локально у браузері з можливістю експорту в .json, а клієнтський портал розгортається миттєво через URL-хеш.',
+      'Так. У конструкторі доступні акцентний колір, позиція віджета, текст запуску та логотип компанії. Зміни одразу відображаються у live preview.',
   },
   {
-    question: 'Чи можна підключити власний ключ Google AI Studio?',
+    question: 'Що відбувається, коли клієнту потрібен менеджер?',
     answer:
-      'Так. У конструкторі передбачено режим BYOK (Bring Your Own Key) — ви можете вказати персональний ключ для роботи з моделлю Gemini 2.5 Pro або підвищених лімітів запитів.',
+      'Клієнт може попросити людину або залишити контакт. Діалог переходить у live inbox, а менеджер отримує сповіщення в Telegram і може відповісти клієнту.',
+  },
+  {
+    question: 'Що буде, якщо основний AI-провайдер недоступний?',
+    answer:
+      'Запити спершу обробляє Groq. Якщо його ключі вичерпано або сервіс тимчасово недоступний, маршрутизатор автоматично переходить до пулу ключів Gemini.',
   },
 ];
 
-export function LandingPage({ onStart }: LandingPageProps) {
-  const [activeIndex, setActiveIndex] = useState(0);
-  const [isTransitioning, setIsTransitioning] = useState(true);
-  const [activeNiche, setActiveNiche] = useState<NicheKey>('studio');
-  const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
+const ARCHITECTURE = [
+  {
+    icon: Database,
+    title: 'Cloudflare D1 + Workers KV',
+    detail:
+      'Надійне сховище конфігурацій і швидкий edge-кеш опублікованих профілів.',
+    tag: 'CLOUD DATA',
+  },
+  {
+    icon: Zap,
+    title: 'Groq Primary + Gemini Pool',
+    detail:
+      'Основний швидкий inference з автоматичним failover на пул ключів Gemini.',
+    tag: 'AI ROUTING',
+  },
+  {
+    icon: KeyRound,
+    title: 'Google OAuth та сесії',
+    detail:
+      'Зручний вхід у студію та захищений доступ до ботів і діалогів команди.',
+    tag: 'AUTH',
+  },
+  {
+    icon: Globe2,
+    title: 'Кастомний бренд-віджет',
+    detail:
+      'Легке вбудовування на сайт з вашим кольором, позицією, текстом і логотипом.',
+    tag: 'EMBED',
+  },
+];
+
+function Reveal({
+  children,
+  className = '',
+  delay = 0,
+}: {
+  children: ReactNode;
+  className?: string;
+  delay?: number;
+}) {
+  const elementRef = useRef<HTMLDivElement>(null);
+  const [isVisible, setIsVisible] = useState(false);
 
   useEffect(() => {
-    const interval = setInterval(() => {
-      setIsTransitioning(true);
-      setActiveIndex((prev) => prev + 1);
-    }, 2800);
+    const element = elementRef.current;
+    if (!element) return;
+    if (!('IntersectionObserver' in window)) {
+      setIsVisible(true);
+      return;
+    }
 
-    return () => clearInterval(interval);
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) return;
+        setIsVisible(true);
+        observer.unobserve(element);
+      },
+      { threshold: 0.12, rootMargin: '0px 0px -24px 0px' }
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
   }, []);
 
-  const handleDrumTransitionEnd = (e: React.TransitionEvent<HTMLDivElement>) => {
-    if (e.target !== e.currentTarget) return;
+  return (
+    <div
+      ref={elementRef}
+      className={`reveal-on-scroll ${isVisible ? 'is-visible' : ''} ${className}`}
+      style={{ transitionDelay: `${delay}ms` }}
+    >
+      {children}
+    </div>
+  );
+}
 
-    if (activeIndex >= ROLLING_PHRASES.length) {
-      setIsTransitioning(false);
-      setActiveIndex(0);
-    }
+export function LandingPage({ onStart }: LandingPageProps) {
+  const [drumIndex, setDrumIndex] = useState(0);
+  const [drumTransition, setDrumTransition] = useState(true);
+  const [preset, setPreset] = useState<PresetKey>('studio');
+  const [messages, setMessages] = useState<DemoMessage[]>([]);
+  const [contact, setContact] = useState('');
+  const [contactSaved, setContactSaved] = useState(false);
+  const [isEscalated, setIsEscalated] = useState(false);
+  const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
+  const chatContainerRef = useRef<HTMLDivElement>(null);
+  const demo = PRESETS[preset];
+
+  useEffect(() => {
+    const intervalId = window.setInterval(() => {
+      setDrumIndex((current) => (current >= DRUM_PHRASES.length ? 1 : current + 1));
+    }, 2800);
+    return () => window.clearInterval(intervalId);
+  }, []);
+
+  useEffect(() => {
+    const container = chatContainerRef.current;
+    if (container) container.scrollTop = container.scrollHeight;
+  }, [messages, isEscalated, preset, contactSaved]);
+
+  const choosePreset = (nextPreset: PresetKey) => {
+    setPreset(nextPreset);
+    setMessages([]);
+    setContact('');
+    setContactSaved(false);
+    setIsEscalated(false);
   };
 
-  const scrollToDetails = () => {
-    document.getElementById('metrics')?.scrollIntoView({ behavior: 'smooth' });
+  const runScenario = (index: number) => {
+    const visitorText = demo.prompts[index];
+    setMessages([
+      { role: 'visitor', text: visitorText },
+      { role: 'assistant', text: demo.replies[index] },
+    ]);
+    setIsEscalated(index > 0);
+    setContact(index === 2 ? '+380991234567' : '');
+    setContactSaved(index === 2);
   };
 
-  const currentDemo = NICHE_DEMOS[activeNiche];
+  const saveContact = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!contact.trim()) return;
+    setContactSaved(true);
+  };
 
   return (
-    <div className="relative min-h-screen bg-[#090908] text-[#f3efe6] overflow-x-hidden selection:bg-[#dfc296]/30 selection:text-[#f7f4ee]">
-      <AppBackground variant="hero" />
-
-      <section className="relative z-10 min-h-screen w-full flex flex-col justify-between px-4 sm:px-10 lg:px-16 py-6">
-        <header className="w-full max-w-7xl mx-auto flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <span className="font-extrabold text-2xl tracking-tight text-[#f7f4ee]">
-              amiGo
-            </span>
-            <span className="text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded-md bg-[#dfc296]/12 text-[#dfc296] border border-[#dfc296]/25">
-              AI
-            </span>
-          </div>
-
+    <div className="min-h-screen overflow-x-hidden bg-[#F7F7F5] text-[#141413]">
+      <header className="sticky top-0 z-30 h-[72px] border-b border-[#E4E4E0] bg-white/85 backdrop-blur-md">
+        <div className="mx-auto flex h-full max-w-[1360px] items-center justify-between px-6 lg:px-10">
+          <a
+            href="#top"
+            className="flex items-center gap-2 text-lg font-bold tracking-[-0.06em] text-[#141413]"
+          >
+            <BrandLogo size="sm" decorative />
+            <span className="font-display text-xl font-bold">amiGo</span>
+          </a>
+          <nav className="hidden items-center gap-8 text-[15px] font-semibold text-[#5C5C58] lg:flex">
+            <a className="transition-colors hover:text-[#141413]" href="#capabilities">
+              Можливості
+            </a>
+            <a className="transition-colors hover:text-[#141413]" href="#workflow">
+              Як це працює
+            </a>
+            <a className="transition-colors hover:text-[#141413]" href="#architecture">
+              Архітектура
+            </a>
+            <a className="transition-colors hover:text-[#141413]" href="#faq">
+              FAQ
+            </a>
+          </nav>
           <button
             type="button"
             onClick={() => onStart('builder')}
-            className="px-4 py-2 rounded-xl text-xs sm:text-sm font-medium bg-white/[0.04] hover:bg-white/[0.09] text-stone-300 hover:text-white border border-white/10 transition-all duration-200 cursor-pointer"
+            className="rounded-lg bg-[#18181B] px-5 py-2.5 text-[15px] font-semibold text-white transition-colors hover:bg-[#27272A]"
           >
-            Студія розробника
+            Відкрити студію
           </button>
-        </header>
+        </div>
+      </header>
 
-        <div className="my-auto py-6 w-full flex flex-col items-center text-center">
-          <div className="relative flex flex-col items-center mb-6">
-            <div className="pointer-events-none absolute top-4 w-44 h-44 rounded-full bg-[#dfc296]/15 blur-3xl" />
-            <BrandLogo size="hero" className="relative z-10 -mb-2.5" />
-            <div className="w-24 h-2.5 rounded-full bg-black/95 blur-[4px] -mt-1 z-10" />
-            <div className="relative z-0 inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-white/[0.04] backdrop-blur-md border border-white/10 shadow-[inset_0_1px_0_0_rgba(243,239,230,0.08)]">
-              <span className="w-2 h-2 rounded-full bg-[#7fa885] animate-pulse" />
-              <span className="text-xs font-medium text-stone-300 tracking-wide">
-                Персональний ШІ-консультант для бізнесу
-              </span>
-            </div>
+      <main id="top">
+        <section className="relative isolate mx-auto grid max-w-[1360px] items-center gap-12 px-6 pb-20 pt-16 sm:pt-20 lg:grid-cols-[1fr_1fr] lg:gap-16 lg:px-10 lg:pb-28 lg:pt-24">
+          <div className="pointer-events-none absolute inset-0 z-0 overflow-hidden" aria-hidden="true">
+            <span className="hero-ambient-orb absolute -left-40 -top-20 h-[36rem] w-[36rem] rounded-full" />
+            <span className="hero-ambient-orb hero-ambient-orb-delayed absolute -right-36 top-10 h-[32rem] w-[32rem] rounded-full" />
+            <span className="hero-dot-grid absolute inset-0" />
           </div>
-
-          <h1 className="w-full text-[clamp(2rem,5.1vw,5.6rem)] font-extrabold tracking-tight leading-[1.1] text-[#f7f4ee]">
-            <span className="block">Менеджер, який</span>
-
-            <div className="relative w-full h-[1.95em] overflow-hidden drum-cylinder-mask select-none mt-1">
-              <div
-                onTransitionEnd={handleDrumTransitionEnd}
-                style={{
-                  transform: `translateY(calc(0.3em - ${activeIndex * 1.35}em))`,
-                  transition: isTransitioning
-                    ? 'transform 820ms cubic-bezier(0.22, 1.18, 0.36, 1)'
-                    : 'none',
-                }}
-                className="w-full"
-              >
-                {EXTENDED_PHRASES.map((phrase, idx) => {
-                  const distance = idx - activeIndex;
-                  const rotateX = Math.max(-55, Math.min(55, distance * -46));
-                  const isCurrent = distance === 0;
-
-                  return (
-                    <div
-                      key={idx}
-                      style={{
-                        transform: `perspective(1000px) rotateX(${rotateX}deg) scale(${
-                          isCurrent ? 1 : 0.9
-                        })`,
-                        opacity: isCurrent ? 1 : 0.24,
-                        transition: isTransitioning
-                          ? 'transform 820ms cubic-bezier(0.22, 1.18, 0.36, 1), opacity 650ms ease'
-                          : 'none',
-                      }}
-                      className="h-[1.35em] w-full flex items-center justify-center px-2"
-                    >
-                      <span className="sm:whitespace-nowrap bg-gradient-to-r from-[#f3efe6] via-[#dfc296] to-[#98b89c] bg-clip-text text-transparent pb-1">
-                        {phrase}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
+          <div className="relative z-10 min-w-0 w-full max-w-2xl animate-fade-up">
+            <div className="mb-7 inline-flex items-center gap-2.5 rounded-full border border-[#D8E3F8] bg-[#EEF4FF] px-4 py-1.5 text-xs font-bold tracking-[0.12em] text-[#2563EB] sm:text-sm">
+              <span className="animate-live-pulse h-1.5 w-1.5 rounded-full bg-[#2563EB]" />
+              AI-КОНСУЛЬТАНТ ДЛЯ БІЗНЕСУ · GROQ + GEMINI
             </div>
-          </h1>
-
-          <div className="mt-7 sm:mt-9">
-            <button
-              type="button"
-              onClick={() => onStart('chat')}
-              className="group relative inline-flex items-center gap-3 px-10 py-4 rounded-2xl bg-gradient-to-r from-[#ebd4b0] via-[#dfc296] to-[#c7a36e] animate-gradient text-[#12110f] font-extrabold text-lg shadow-[0_0_40px_-8px_rgba(216,185,138,0.45)] hover:shadow-[0_0_55px_-5px_rgba(223,194,150,0.65)] hover:-translate-y-0.5 active:translate-y-0 transition-all duration-300 cursor-pointer"
+            <h1 className="max-w-[760px] text-4xl font-extrabold leading-[1.14] tracking-[-0.065em] text-[#141413] sm:text-5xl lg:text-[54px]">
+              Клієнтський сервіс, який
+            </h1>
+            <div
+              className="mt-3 h-[50px] min-w-0 w-full overflow-hidden leading-[50px] sm:h-[62px] sm:leading-[62px] lg:h-[68px] lg:leading-[68px]"
+              role="status"
+              aria-live="polite"
+              aria-label={DRUM_PHRASES[drumIndex % DRUM_PHRASES.length]}
             >
-              <span>Спробувати</span>
-              <ArrowRight className="w-5 h-5 group-hover:translate-x-1.5 transition-transform duration-200" />
-            </button>
-          </div>
-        </div>
-
-        <div className="flex justify-center pb-2">
-          <button
-            type="button"
-            onClick={scrollToDetails}
-            className="flex flex-col items-center gap-1.5 text-xs text-stone-500 hover:text-stone-300 transition-colors cursor-pointer group"
-          >
-            <span>Можливості та тарифи</span>
-            <ChevronDown className="w-4 h-4 animate-bounce text-[#dfc296]" />
-          </button>
-        </div>
-      </section>
-
-      <div id="metrics" className="relative z-10 max-w-6xl mx-auto px-6 py-20 space-y-28">
-        <section className="glass-card rounded-3xl p-6 sm:p-8 grid grid-cols-2 lg:grid-cols-4 gap-6 divide-y sm:divide-y-0 lg:divide-x divide-white/10">
-          <div className="flex flex-col items-center text-center px-2 pt-2 sm:pt-0">
-            <span className="text-3xl sm:text-4xl font-extrabold bg-gradient-to-r from-[#f3efe6] to-[#dfc296] bg-clip-text text-transparent">
-              &lt; 2 сек
-            </span>
-            <span className="text-xs sm:text-sm text-stone-400 mt-1.5">
-              Середній час відповіді
-            </span>
-          </div>
-
-          <div className="flex flex-col items-center text-center px-2 pt-4 sm:pt-0">
-            <span className="text-3xl sm:text-4xl font-extrabold text-[#f7f4ee]">
-              24 / 7
-            </span>
-            <span className="text-xs sm:text-sm text-stone-400 mt-1.5">
-              Безперервна робота без вихідних
-            </span>
-          </div>
-
-          <div className="flex flex-col items-center text-center px-2 pt-4 lg:pt-0">
-            <span className="text-3xl sm:text-4xl font-extrabold bg-gradient-to-r from-[#98b89c] to-[#7fa885] bg-clip-text text-transparent">
-              100%
-            </span>
-            <span className="text-xs sm:text-sm text-stone-400 mt-1.5">
-              Відповідність вашому JSON
-            </span>
-          </div>
-
-          <div className="flex flex-col items-center text-center px-2 pt-4 lg:pt-0">
-            <span className="text-3xl sm:text-4xl font-extrabold text-[#f7f4ee]">
-              30 сек
-            </span>
-            <span className="text-xs sm:text-sm text-stone-400 mt-1.5">
-              Від створення до публікації
-            </span>
-          </div>
-        </section>
-
-        <section className="space-y-12">
-          <div className="text-center max-w-2xl mx-auto space-y-3">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#dfc296]/10 border border-[#dfc296]/25 text-xs font-semibold text-[#dfc296]">
-              <Cpu className="w-3.5 h-3.5" />
-              <span>Принцип роботи</span>
-            </div>
-            <h2 className="text-3xl sm:text-4xl font-extrabold text-[#f7f4ee] tracking-tight">
-              Запуск віртуального менеджера у три кроки
-            </h2>
-            <p className="text-stone-400 text-base">
-              Жодного написання коду чи тренування нейромереж — уся логіка будується
-              навколо структурованого опису вашого бізнесу.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div className="glass-card rounded-3xl p-7 space-y-4 relative overflow-hidden">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-mono font-bold px-2.5 py-1 rounded-lg bg-[#dfc296]/15 text-[#dfc296] border border-[#dfc296]/25">
-                  КРОК 01
-                </span>
-                <FileJson className="w-5 h-5 text-stone-500" />
-              </div>
-              <h3 className="text-xl font-bold text-[#f7f4ee]">
-                Заповніть базу знань
-              </h3>
-              <p className="text-sm text-stone-400 leading-relaxed">
-                Вкажіть назву компанії, графік роботи, прайс-лист послуг, часті
-                запитання клієнтів та індивідуальні правила спілкування.
-              </p>
-            </div>
-
-            <div className="glass-card rounded-3xl p-7 space-y-4 relative overflow-hidden">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-mono font-bold px-2.5 py-1 rounded-lg bg-[#7fa885]/15 text-[#98b89c] border border-[#7fa885]/25">
-                  КРОК 02
-                </span>
-                <Terminal className="w-5 h-5 text-stone-500" />
-              </div>
-              <h3 className="text-xl font-bold text-[#f7f4ee]">
-                Автоматична збірка JSON
-              </h3>
-              <p className="text-sm text-stone-400 leading-relaxed">
-                Система в реальному часі серіалізує дані в компактний JSON-пакет та
-                інтегрує його в системний промпт моделі Gemini.
-              </p>
-            </div>
-
-            <div className="glass-card rounded-3xl p-7 space-y-4 relative overflow-hidden">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-mono font-bold px-2.5 py-1 rounded-lg bg-white/10 text-[#f3efe6] border border-white/15">
-                  КРОК 03
-                </span>
-                <Globe className="w-5 h-5 text-stone-500" />
-              </div>
-              <h3 className="text-xl font-bold text-[#f7f4ee]">
-                Опублікуйте для клієнтів
-              </h3>
-              <p className="text-sm text-stone-400 leading-relaxed">
-                Отримайте пряме посилання на клієнтський чат одним кліком. Покупці
-                бачать лише інтерфейс консультанта без доступу до налаштувань.
-              </p>
-            </div>
-          </div>
-        </section>
-
-        <section className="space-y-10">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
-            <div className="max-w-xl space-y-3">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#7fa885]/12 border border-[#7fa885]/25 text-xs font-semibold text-[#98b89c]">
-                <MessageSquare className="w-3.5 h-3.5" />
-                <span>Живий приклад роботи</span>
-              </div>
-              <h2 className="text-3xl sm:text-4xl font-extrabold text-[#f7f4ee] tracking-tight">
-                Як JSON перетворюється на точну відповідь
-              </h2>
-            </div>
-
-            <div className="inline-flex p-1.5 rounded-2xl bg-[#12110f] border border-white/10 self-start">
-              {(Object.keys(NICHE_DEMOS) as NicheKey[]).map((key) => {
-                const isSelected = activeNiche === key;
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => setActiveNiche(key)}
-                    className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
-                      isSelected
-                        ? 'bg-gradient-to-r from-[#ebd4b0] to-[#c7a36e] text-[#12110f] shadow-md shadow-[#dfc296]/15'
-                        : 'text-stone-400 hover:text-white'
-                    }`}
-                  >
-                    {NICHE_DEMOS[key].label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-            <div className="lg:col-span-5 glass-card rounded-3xl overflow-hidden flex flex-col border-[#dfc296]/20">
-              <div className="px-5 py-3.5 border-b border-white/10 flex items-center justify-between bg-white/[0.02]">
-                <div className="flex items-center gap-2 text-xs font-semibold text-stone-300">
-                  <FileJson className="w-4 h-4 text-[#dfc296]" />
-                  <span>knowledge_base.json</span>
-                </div>
-                <span className="text-[11px] font-mono text-stone-500">
-                  {currentDemo.company}
-                </span>
-              </div>
-              <pre className="p-5 text-xs font-mono text-[#a3c4a8] bg-[#0e0d0c]/85 flex-1 overflow-x-auto leading-relaxed">
-                {currentDemo.jsonSnippet}
-              </pre>
-            </div>
-
-            <div className="lg:col-span-7 glass-card rounded-3xl p-6 sm:p-8 flex flex-col justify-between space-y-6">
-              <div className="flex items-center justify-between pb-4 border-b border-white/10">
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-xl bg-[#181714] border border-[#dfc296]/40 text-[#dfc296] font-extrabold text-sm flex items-center justify-center">
-                    {currentDemo.persona.charAt(0)}
-                  </div>
-                  <div>
-                    <div className="text-sm font-bold text-[#f7f4ee]">
-                      {currentDemo.company}
-                    </div>
-                    <div className="text-xs text-stone-400">
-                      Консультант {currentDemo.persona} • Онлайн
-                    </div>
-                  </div>
-                </div>
-                <span className="text-[11px] px-2.5 py-1 rounded-full bg-[#7fa885]/12 text-[#98b89c] border border-[#7fa885]/25">
-                  Grounding Active
-                </span>
-              </div>
-
-              <div className="space-y-4">
-                <div className="flex justify-end">
-                  <div className="rounded-2xl rounded-tr-sm px-4 py-3 max-w-[85%] bg-gradient-to-br from-[#3d3427] via-[#2f281e] to-[#241f17] text-[#f7f4ee] text-sm border border-[#dfc296]/30 shadow-lg">
-                    {currentDemo.userQuestion}
-                  </div>
-                </div>
-
-                <div className="flex items-start gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-[#181714] border border-[#dfc296]/40 text-[#dfc296] font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">
-                    {currentDemo.persona.charAt(0)}
-                  </div>
-                  <div className="rounded-2xl rounded-tl-sm px-4 py-3.5 max-w-[85%] bg-white/[0.04] border border-white/10 text-sm text-stone-200 leading-relaxed">
-                    <div className="text-[11px] font-semibold text-[#dfc296] mb-1">
-                      {currentDemo.persona}
-                    </div>
-                    {currentDemo.botAnswer}
-                  </div>
-                </div>
-              </div>
-
-              <div className="pt-2 flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => onStart('chat')}
-                  className="inline-flex items-center gap-2 text-xs font-semibold text-[#dfc296] hover:text-[#f3efe6] transition-colors cursor-pointer"
-                >
-                  <span>Протестувати власний сценарій у чаті</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section id="capabilities" className="space-y-12">
-          <div className="max-w-2xl space-y-3">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#dfc296]/10 border border-[#dfc296]/25 text-xs font-semibold text-[#dfc296]">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Архітектура системи</span>
-            </div>
-            <h2 className="text-3xl sm:text-4xl font-extrabold text-[#f7f4ee] tracking-tight">
-              Усе, що потрібно для заміни рутинної підтримки
-            </h2>
-            <p className="text-stone-400 text-base leading-relaxed">
-              Ви описуєте бізнес один раз у візуальному конструкторі — amiGo перетворює
-              дані у структурований JSON та веде діалог із клієнтами суворо за регламентом.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
-            <div className="md:col-span-7 glass-card rounded-3xl p-8 flex flex-col justify-between group hover:border-[#dfc296]/35 transition-all duration-300">
-              <div className="w-12 h-12 rounded-2xl bg-[#dfc296]/12 border border-[#dfc296]/25 flex items-center justify-center text-[#dfc296] mb-6">
-                <FileJson className="w-6 h-6" />
-              </div>
-              <div>
-                <h3 className="text-xl font-bold text-[#f7f4ee] mb-2.5">
-                  Жива серіалізація бази знань у JSON
-                </h3>
-                <p className="text-sm text-stone-400 leading-relaxed">
-                  Додавайте послуги, терміни виконання, відповіді на часті запитання та
-                  жорсткі правила поведінки. Кожна зміна миттєво формує валідний JSON-документ,
-                  який передається в системний контекст моделі при кожному запиті.
-                </p>
-              </div>
-            </div>
-
-            <div className="md:col-span-5 glass-card rounded-3xl p-8 flex flex-col justify-between group hover:border-[#7fa885]/35 transition-all duration-300">
-              <div className="w-12 h-12 rounded-2xl bg-[#7fa885]/12 border border-[#7fa885]/25 flex items-center justify-center text-[#98b89c] mb-6">
-                <ShieldCheck className="w-6 h-6" />
-              </div>
-              <div>
-                <h3 className="text-xl font-bold text-[#f7f4ee] mb-2.5">
-                  Захист API та Local-First
-                </h3>
-                <p className="text-sm text-stone-400 leading-relaxed">
-                  Комерційні дані не зберігаються у сторонніх базах. Серверний проксі-шар
-                  ізолює ключі доступу від клієнтського браузера.
-                </p>
-              </div>
-            </div>
-
-            <div className="md:col-span-5 glass-card rounded-3xl p-8 flex flex-col justify-between group hover:border-white/25 transition-all duration-300">
-              <div className="w-12 h-12 rounded-2xl bg-white/[0.06] border border-white/15 flex items-center justify-center text-[#f3efe6] mb-6">
-                <Layers className="w-6 h-6" />
-              </div>
-              <div>
-                <h3 className="text-xl font-bold text-[#f7f4ee] mb-2.5">
-                  Мульти-бот середовище
-                </h3>
-                <p className="text-sm text-stone-400 leading-relaxed">
-                  Створюйте окремих ШІ-менеджерів під різні проєкти, налаштовуйте
-                  персону, стиль спілкування та експортуйте конфігурації у файли.
-                </p>
-              </div>
-            </div>
-
-            <div className="md:col-span-7 glass-card rounded-3xl p-8 flex flex-col justify-between group hover:border-[#dfc296]/35 transition-all duration-300">
-              <div className="w-12 h-12 rounded-2xl bg-[#dfc296]/12 border border-[#dfc296]/25 flex items-center justify-center text-[#dfc296] mb-6">
-                <Globe className="w-6 h-6" />
-              </div>
-              <div>
-                <h3 className="text-xl font-bold text-[#f7f4ee] mb-2.5">
-                  Миттєва публікація для клієнтів
-                </h3>
-                <p className="text-sm text-stone-400 leading-relaxed">
-                  Натисніть «Опублікувати» в студії, щоб отримати готове клієнтське
-                  посилання. Покупець бачить лише брендований чат із вашим консультантом —
-                  без доступу до налаштувань та внутрішніх правил.
-                </p>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section className="space-y-12">
-          <div className="text-center max-w-2xl mx-auto space-y-3">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#dfc296]/10 border border-[#dfc296]/25 text-xs font-semibold text-[#dfc296]">
-              <Zap className="w-3.5 h-3.5" />
-              <span>Тарифні плани</span>
-            </div>
-            <h2 className="text-3xl sm:text-4xl font-extrabold text-[#f7f4ee] tracking-tight">
-              Прозорі умови для старту та масштабування
-            </h2>
-            <p className="text-stone-400 text-base">
-              Почніть тестування безкоштовно на базовій моделі або підключіть власний
-              ключ для високих навантажень.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
-            <div className="glass-card rounded-3xl p-7 flex flex-col justify-between">
-              <div className="space-y-5">
-                <div>
-                  <h3 className="text-lg font-bold text-[#f7f4ee]">Стартовий</h3>
-                  <p className="text-xs text-stone-400 mt-1">
-                    Для швидкого запуску та демонстрації
-                  </p>
-                </div>
-                <div className="flex items-baseline gap-1">
-                  <span className="text-4xl font-extrabold text-[#f7f4ee]">$0</span>
-                  <span className="text-sm text-stone-400">/ назавжди</span>
-                </div>
-                <ul className="space-y-3 text-sm text-stone-300 pt-2 border-t border-white/10">
-                  <li className="flex items-center gap-2.5">
-                    <Check className="w-4 h-4 text-[#7fa885] shrink-0" />
-                    <span>Модель Gemini 2.5 Flash</span>
-                  </li>
-                  <li className="flex items-center gap-2.5">
-                    <Check className="w-4 h-4 text-[#7fa885] shrink-0" />
-                    <span>Необмежено ботів у браузері</span>
-                  </li>
-                  <li className="flex items-center gap-2.5">
-                    <Check className="w-4 h-4 text-[#7fa885] shrink-0" />
-                    <span>Публікація клієнтського чату</span>
-                  </li>
-                </ul>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => onStart('chat')}
-                className="mt-8 w-full py-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-[#f7f4ee] font-semibold text-sm border border-white/10 transition-colors cursor-pointer"
+              <div
+                onTransitionEnd={() => {
+                  if (drumIndex === DRUM_PHRASES.length) {
+                    setDrumTransition(false);
+                    setDrumIndex(0);
+                    window.requestAnimationFrame(() => {
+                      window.requestAnimationFrame(() => setDrumTransition(true));
+                    });
+                  }
+                }}
+                style={{
+                  transform: `translateY(-${drumIndex * 100}%)`,
+                }}
+                className={`hero-drum-track relative h-full ${
+                  drumTransition ? '' : 'is-resetting'
+                }`}
               >
-                Почати безкоштовно
-              </button>
+                {[...DRUM_PHRASES, DRUM_PHRASES[0]].map((phrase, index) => (
+                  <div
+                    key={`${phrase}-${index}`}
+                    style={{ top: `${index * 100}%` }}
+                    className="font-display absolute inset-x-0 flex h-full items-center whitespace-nowrap text-[clamp(0.9rem,3.4vw,2.4rem)] leading-[50px] tracking-[-0.06em] text-[#2563EB] sm:leading-[62px] lg:leading-[68px]"
+                    aria-hidden={index !== drumIndex % (DRUM_PHRASES.length + 1)}
+                  >
+                    {phrase}
+                  </div>
+                ))}
+              </div>
             </div>
-
-            <div className="relative glass-card rounded-3xl p-7 flex flex-col justify-between border-[#dfc296]/40 shadow-[0_0_50px_-15px_rgba(216,185,138,0.22)]">
-              <div className="absolute -top-3.5 right-6 px-3 py-1 rounded-full bg-gradient-to-r from-[#ebd4b0] to-[#c7a36e] text-[11px] font-extrabold uppercase tracking-wider text-[#12110f] shadow-md">
-                Рекомендовано
-              </div>
-
-              <div className="space-y-5">
-                <div>
-                  <h3 className="text-lg font-bold text-[#f7f4ee]">Бізнес BYOK</h3>
-                  <p className="text-xs text-[#dfc296]/85 mt-1">
-                    Робота через ваш персональний API Key
-                  </p>
-                </div>
-                <div className="flex items-baseline gap-1">
-                  <span className="text-4xl font-extrabold text-[#f7f4ee]">$0</span>
-                  <span className="text-sm text-stone-400">+ ліміти Google AI</span>
-                </div>
-                <ul className="space-y-3 text-sm text-stone-200 pt-2 border-t border-white/10">
-                  <li className="flex items-center gap-2.5">
-                    <Check className="w-4 h-4 text-[#dfc296] shrink-0" />
-                    <span>Доступ до Gemini 2.5 Pro</span>
-                  </li>
-                  <li className="flex items-center gap-2.5">
-                    <Check className="w-4 h-4 text-[#dfc296] shrink-0" />
-                    <span>Пріоритетна швидкість відповідей</span>
-                  </li>
-                  <li className="flex items-center gap-2.5">
-                    <Check className="w-4 h-4 text-[#dfc296] shrink-0" />
-                    <span>Експорт та імпорт JSON-бази</span>
-                  </li>
-                  <li className="flex items-center gap-2.5">
-                    <Check className="w-4 h-4 text-[#dfc296] shrink-0" />
-                    <span>Кастомна персона та тон менеджера</span>
-                  </li>
-                </ul>
-              </div>
-
+            <p className="mt-6 max-w-2xl text-lg leading-relaxed text-[#5C5C58] lg:text-[19px]">
+              Створіть AI-консультанта на основі ваших послуг і прайсу. Він
+              відповідатиме клієнтам, збиратиме контакти та передаватиме важливі
+              розмови команді.
+            </p>
+            <div className="mt-8 flex flex-wrap items-center gap-5">
               <button
                 type="button"
                 onClick={() => onStart('builder')}
-                className="mt-8 w-full py-3 rounded-xl bg-gradient-to-r from-[#ebd4b0] to-[#c7a36e] hover:brightness-105 text-[#12110f] font-bold text-sm shadow-lg shadow-[#dfc296]/15 transition-all cursor-pointer"
+                className="inline-flex items-center gap-2.5 rounded-xl bg-[#18181B] px-7 py-4 text-base font-semibold text-white shadow-[0_8px_24px_-12px_rgba(24,24,27,0.55)] transition-all hover:-translate-y-0.5 hover:bg-[#27272A]"
               >
-                Налаштувати в студії
+                Створити бота безкоштовно
+                <ArrowRight className="h-4 w-4" />
               </button>
+              <a
+                href="#architecture"
+                className="inline-flex items-center gap-2 px-3 py-4 text-base font-semibold text-[#5C5C58] transition-colors hover:text-[#141413]"
+              >
+                Подивитись архітектуру
+                <ArrowDown className="h-4 w-4" />
+              </a>
             </div>
+            <div className="mt-8 flex items-center gap-2.5 text-sm text-[#777772]">
+              <ShieldCheck className="h-5 w-5 text-[#2563EB]" />
+              AI-ключі залишаються на сервері · налаштування у хмарі
+            </div>
+          </div>
 
-            <div className="glass-card rounded-3xl p-7 flex flex-col justify-between">
-              <div className="space-y-5">
-                <div>
-                  <h3 className="text-lg font-bold text-[#f7f4ee]">Інтеграція</h3>
-                  <p className="text-xs text-stone-400 mt-1">
-                    Для власних сайтів та веб-студій
-                  </p>
+          <div className="relative z-10 mx-auto min-w-0 w-full max-w-[640px] animate-fade-up animate-fade-up-delay-1">
+            <div className="flex h-[640px] flex-col overflow-hidden rounded-[28px] border border-[#E4E4E0] bg-white shadow-[0_24px_70px_-38px_rgba(24,24,27,0.28)]">
+              <div className="flex h-[76px] shrink-0 items-center justify-between border-b border-[#E4E4E0] px-6">
+                <div className="flex min-w-0 items-center gap-3">
+                  <BrandLogo size="sm" decorative />
+                  <div className="min-w-0">
+                    <div className="truncate text-base font-semibold text-[#141413]">
+                      {demo.company}
+                    </div>
+                    <div className="mt-1 flex items-center gap-2 text-sm text-[#777772]">
+                      <span className="animate-live-pulse h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                      {demo.persona} · онлайн
+                    </div>
+                  </div>
                 </div>
-                <div className="flex items-baseline gap-1">
-                  <span className="text-4xl font-extrabold text-[#f7f4ee]">API</span>
-                  <span className="text-sm text-stone-400">/ Edge Ready</span>
-                </div>
-                <ul className="space-y-3 text-sm text-stone-300 pt-2 border-t border-white/10">
-                  <li className="flex items-center gap-2.5">
-                    <Check className="w-4 h-4 text-[#7fa885] shrink-0" />
-                    <span>Безсерверні Cloudflare Functions</span>
-                  </li>
-                  <li className="flex items-center gap-2.5">
-                    <Check className="w-4 h-4 text-[#7fa885] shrink-0" />
-                    <span>Пряме посилання для клієнтів</span>
-                  </li>
-                  <li className="flex items-center gap-2.5">
-                    <Check className="w-4 h-4 text-[#7fa885] shrink-0" />
-                    <span>Zero-Database архітектура</span>
-                  </li>
-                </ul>
+                <span className="ml-2 shrink-0 rounded-full bg-[#F0EFEA] px-3 py-1.5 font-mono text-[11px] text-[#5C5C58]">
+                  LIVE DEMO
+                </span>
               </div>
 
-              <button
-                type="button"
-                onClick={() => onStart('chat')}
-                className="mt-8 w-full py-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-[#f7f4ee] font-semibold text-sm border border-white/10 transition-colors cursor-pointer"
+              <div className="flex h-[64px] shrink-0 items-center border-b border-[#E4E4E0] px-5">
+                <div className="flex flex-wrap gap-2">
+                  {(Object.keys(PRESETS) as PresetKey[]).map((key) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => choosePreset(key)}
+                      aria-pressed={preset === key}
+                      className={`rounded-full border px-4 py-2 text-xs font-semibold transition-colors sm:text-sm ${
+                        preset === key
+                          ? 'border-[#18181B] bg-[#18181B] text-white'
+                          : 'border-[#E4E4E0] bg-white text-[#5C5C58] hover:bg-[#F7F7F5]'
+                      }`}
+                    >
+                      {PRESETS[key].label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div
+                ref={chatContainerRef}
+                className="daylight-scrollbar h-[290px] shrink-0 space-y-4 overflow-y-auto bg-[#FBFBF9] p-5 sm:p-6"
               >
-                Відкрити демо-чат
-              </button>
+                {messages.length === 0 ? (
+                  <div className="flex h-full items-start gap-2.5">
+                    <BrandLogo size="sm" decorative />
+                    <div className="max-w-[88%] rounded-2xl rounded-tl-sm border border-[#E4E4E0] bg-white p-4 text-[15px] leading-6 text-[#5C5C58] shadow-sm">
+                      Вітаю! Я {demo.persona}, AI-консультант {demo.company}. Що
+                      підказати?
+                    </div>
+                  </div>
+                ) : (
+                  messages.map((message, index) => (
+                    <div
+                      key={`${preset}-${index}-${message.text}`}
+                      className={`flex animate-message-in items-start gap-2.5 ${
+                        message.role === 'visitor' ? 'justify-end' : ''
+                      }`}
+                    >
+                      {message.role === 'assistant' && (
+                        <BrandLogo size="sm" decorative />
+                      )}
+                      <div
+                        className={`max-w-[88%] rounded-2xl px-4 py-3 text-[15px] leading-6 ${
+                          message.role === 'visitor'
+                            ? 'user-bubble-animated-border text-[#F8FAFC]'
+                            : 'rounded-tl-sm border border-[#E4E4E0] bg-white text-[#141413] shadow-sm'
+                        }`}
+                      >
+                        {message.text}
+                      </div>
+                    </div>
+                  ))
+                )}
+                {isEscalated && (
+                  <div className="ml-12 animate-message-in rounded-xl border border-[#C7D8FB] bg-[#EEF4FF] p-4 text-sm leading-6 text-[#2857A7]">
+                    <div className="flex items-center gap-2 font-semibold">
+                      <Send className="h-5 w-5" />
+                      Менеджера сповіщено в Telegram
+                    </div>
+                    {contactSaved ? (
+                      <p className="mt-1 text-[#5C5C58]">
+                        Контакт передано команді: {contact}
+                      </p>
+                    ) : (
+                      <form onSubmit={saveContact} className="mt-2 flex gap-2">
+                        <input
+                          aria-label="Ваш контакт"
+                          value={contact}
+                          onChange={(event) => setContact(event.target.value)}
+                          placeholder="Телефон, email або Telegram"
+                          className="min-w-0 flex-1 rounded-lg border border-[#D8E3F8] bg-white px-3 py-2.5 text-xs text-[#141413] outline-none focus:border-[#2563EB]"
+                        />
+                        <button
+                          type="submit"
+                          className="shrink-0 rounded-lg bg-[#2563EB] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-blue-700"
+                        >
+                          Надіслати
+                        </button>
+                      </form>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div className="min-h-0 flex-1 border-t border-[#E4E4E0] px-5 py-4">
+              <div className="mb-4 flex items-center gap-2.5 text-sm font-semibold uppercase tracking-wide text-[#777772]">
+                <MousePointer2 className="h-4 w-4 text-[#2563EB]" />
+                  Спробуйте сценарій
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {demo.prompts.map((prompt, index) => (
+                    <button
+                      key={prompt}
+                      type="button"
+                      onClick={() => runScenario(index)}
+                      className="rounded-full border border-[#E4E4E0] bg-white px-4 py-2 text-left text-xs font-medium text-[#5C5C58] transition-colors hover:border-[#B9CCF6] hover:bg-[#F5F8FF] hover:text-[#2563EB] sm:text-sm"
+                    >
+                      {prompt}
+                    </button>
+                  ))}
+                </div>
+                <div className="mt-4 flex items-center gap-2 text-xs text-[#8A8A84]">
+                  <Sparkles className="h-4 w-4 text-[#2563EB]" />
+                  Кожен сценарій оновлює діалог без прокручування сторінки
+                </div>
+              </div>
             </div>
           </div>
         </section>
 
-        <section className="max-w-3xl mx-auto space-y-8">
-          <div className="text-center space-y-2">
-            <h2 className="text-2xl sm:text-3xl font-extrabold text-[#f7f4ee] tracking-tight">
-              Поширені запитання
-            </h2>
-            <p className="text-sm text-stone-400">
-              Відповіді на технічні та бізнес-питання щодо роботи платформи
-            </p>
-          </div>
-
-          <div className="space-y-3">
-            {FAQ_ITEMS.map((item, idx) => {
-              const isOpen = openFaqIndex === idx;
+        <section aria-label="Показники amiGo" className="border-y border-[#E4E4E0] bg-white">
+          <div className="mx-auto grid max-w-[1360px] grid-cols-2 divide-x divide-y divide-[#E4E4E0] px-6 py-10 lg:px-10 md:grid-cols-4 md:divide-y-0">
+            {[
+              ['< 1.2 сек', 'швидкість відповіді', Timer],
+              ['24/7', 'без вихідних', Globe2],
+              ['1 рядок', 'інтеграції <script>', Code2],
+              ['99.9%', 'відмовостійкість Groq + Gemini', Zap],
+            ].map(([metric, label, Icon], index) => {
+              const MetricIcon = Icon;
               return (
-                <div
-                  key={item.question}
-                  className="glass-card rounded-2xl overflow-hidden transition-colors"
+                <Reveal
+                  key={metric as string}
+                  delay={index * 90}
+                  className="flex min-h-40 flex-col justify-center px-5 py-8 sm:px-8"
                 >
-                  <button
-                    type="button"
-                    onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
-                    className="w-full px-6 py-4.5 flex items-center justify-between gap-4 text-left cursor-pointer hover:bg-white/[0.02] transition-colors"
-                  >
-                    <span className="text-sm sm:text-base font-semibold text-[#f7f4ee]">
-                      {item.question}
+                  <div className="flex items-center gap-2">
+                    <MetricIcon className="h-6 w-6 text-[#2563EB]" />
+                    <span className="font-display text-3xl font-semibold tracking-[-0.06em] text-[#141413] lg:text-4xl">
+                      {metric as string}
                     </span>
-                    <span className="p-1.5 rounded-lg bg-white/5 text-[#dfc296] shrink-0">
-                      {isOpen ? (
-                        <Minus className="w-4 h-4" />
-                      ) : (
-                        <Plus className="w-4 h-4" />
-                      )}
-                    </span>
-                  </button>
-                  {isOpen && (
-                    <div className="px-6 pb-5 text-sm text-stone-400 leading-relaxed border-t border-white/5 pt-3.5">
-                      {item.answer}
-                    </div>
-                  )}
-                </div>
+                  </div>
+                  <p className="mt-3 text-sm leading-relaxed text-[#777772] lg:text-base">
+                    {label as string}
+                  </p>
+                </Reveal>
               );
             })}
           </div>
         </section>
 
-        <section className="glass-card rounded-3xl p-8 sm:p-12 border-[#dfc296]/25 relative overflow-hidden">
-          <div className="pointer-events-none absolute -right-20 -bottom-20 w-80 h-80 rounded-full bg-[#dfc296]/12 blur-3xl" />
-          <div className="relative z-10 flex flex-col md:flex-row items-center justify-between gap-8">
-            <div className="flex flex-col sm:flex-row items-center text-center sm:text-left gap-6">
-              <BrandLogo size="lg" className="shrink-0" />
-              <div className="space-y-2 max-w-xl">
-                <h2 className="text-2xl sm:text-3xl font-extrabold text-[#f7f4ee] tracking-tight">
-                  Готові створити свого ШІ-консультанта?
-                </h2>
-                <p className="text-sm sm:text-base text-stone-400 leading-relaxed">
-                  Відкрийте конструктор, сформуйте JSON-базу вашої компанії та
-                  поділіться готовим клієнтським порталом за хвилину.
-                </p>
-              </div>
+        <section id="workflow" className="mx-auto max-w-[1360px] px-6 py-20 lg:px-10 lg:py-28">
+          <Reveal className="mb-10 flex flex-col justify-between gap-5 md:flex-row md:items-end">
+            <div className="max-w-2xl">
+              <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#2563EB] sm:text-sm">
+                Запуск без розробки
+              </p>
+              <h2 className="font-display mt-4 text-3xl font-semibold leading-[1.15] tracking-[-0.06em] text-[#141413] sm:text-4xl lg:text-[42px]">
+                Від прайсу до першої розмови — три кроки
+              </h2>
             </div>
+            <p className="max-w-lg text-base leading-relaxed text-[#5C5C58] lg:text-lg">
+              amiGo збирає знання, бренд і канали зв’язку у простий робочий процес.
+            </p>
+          </Reveal>
+          <div className="grid gap-4 lg:grid-cols-3">
+            <Reveal delay={0}>
+              <article className="relative card-lift rounded-2xl border border-[#E4E4E0] bg-white p-7 lg:p-9">
+                <span aria-hidden="true" className="workflow-connector hidden lg:block" />
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-xs font-semibold text-[#2563EB]">01 / IMPORT</span>
+                  <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#EEF4FF] text-[#2563EB]">
+                    <Database className="h-6 w-6" />
+                  </span>
+                </div>
+                <h3 className="mt-6 text-xl font-semibold text-[#141413] lg:text-[22px]">Імпортуйте базу знань</h3>
+                <p className="mt-3 text-[15px] leading-relaxed text-[#5C5C58] lg:text-base">
+                  Вставте прайс або опис компанії — AI структурує послуги, ціни та відповіді.
+                </p>
+                <div className="mt-6 rounded-xl border border-[#E4E4E0] bg-[#FBFBF9] p-4">
+                  <div className="mb-3 flex items-center gap-2.5 text-xs font-semibold text-[#5C5C58]">
+                    <Sparkles className="h-5 w-5 text-[#2563EB]" />
+                    AI KNOWLEDGE IMPORT
+                  </div>
+                  <div className="space-y-1.5">
+                    <div className="h-2 w-4/5 rounded-full bg-[#E4E4E0]" />
+                    <div className="h-2 w-3/5 rounded-full bg-[#E4E4E0]" />
+                    <div className="mt-3 flex items-center gap-2.5 rounded-lg bg-white p-3 text-xs text-[#5C5C58]">
+                      <Check className="h-4 w-4 text-emerald-600" />
+                      12 послуг структуровано
+                    </div>
+                  </div>
+                </div>
+              </article>
+            </Reveal>
+            <Reveal delay={110}>
+              <article className="relative card-lift rounded-2xl border border-[#E4E4E0] bg-white p-7 lg:p-9">
+                <span
+                  aria-hidden="true"
+                  className="workflow-connector workflow-connector-delayed hidden lg:block"
+                />
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-xs font-semibold text-[#2563EB]">02 / BRAND</span>
+                  <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#EEF4FF] text-[#2563EB]">
+                    <Sparkles className="h-6 w-6" />
+                  </span>
+                </div>
+                <h3 className="mt-6 text-xl font-semibold text-[#141413] lg:text-[22px]">Налаштуйте віджет</h3>
+                <p className="mt-3 text-[15px] leading-relaxed text-[#5C5C58] lg:text-base">
+                  Підберіть колір, розташування, текст запуску та логотип у live preview.
+                </p>
+                <div className="mt-6 rounded-xl border border-[#E4E4E0] bg-[#F0EFEA] p-4">
+                  <div className="flex items-center justify-between rounded-lg bg-white p-3.5 shadow-sm">
+                    <div className="flex items-center gap-2">
+                      <BrandLogo size="sm" decorative />
+                      <div>
+                        <div className="text-xs font-semibold text-[#141413]">Ваш бренд</div>
+                        <div className="text-[11px] text-[#8A8A84]">Онлайн-консультант</div>
+                      </div>
+                    </div>
+                    <span className="h-6 w-6 rounded-full bg-[#2563EB]" />
+                  </div>
+                  <div className="mt-2 flex gap-1.5">
+                    <span className="h-2 flex-1 rounded-full bg-[#2563EB]" />
+                    <span className="h-2 flex-1 rounded-full bg-[#E4E4E0]" />
+                    <span className="h-2 flex-1 rounded-full bg-[#E4E4E0]" />
+                  </div>
+                </div>
+              </article>
+            </Reveal>
+            <Reveal delay={220}>
+              <article className="relative card-lift rounded-2xl border border-[#E4E4E0] bg-white p-7 lg:p-9">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-xs font-semibold text-[#2563EB]">03 / EMBED</span>
+                  <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#EEF4FF] text-[#2563EB]">
+                    <Code2 className="h-6 w-6" />
+                  </span>
+                </div>
+                <h3 className="mt-6 text-xl font-semibold text-[#141413] lg:text-[22px]">Встановіть одним рядком</h3>
+                <p className="mt-3 text-[15px] leading-relaxed text-[#5C5C58] lg:text-base">
+                  Опублікуйте віджет і додайте короткий script на сторінку сайту.
+                </p>
+                <div className="mt-6 rounded-xl border border-[#29292D] bg-[#18181B] p-4">
+                  <div className="mb-3 flex items-center gap-2">
+                    <span className="h-1.5 w-1.5 rounded-full bg-rose-400" />
+                    <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                  </div>
+                  <code className="block break-all text-[11px] leading-6 text-[#C7D2FE]">
+                    &lt;script src=&quot;.../widget.js&quot; data-amigo-bot=&quot;...&quot;&gt;
+                  </code>
+                </div>
+              </article>
+            </Reveal>
+          </div>
+        </section>
 
-            <div className="flex flex-wrap items-center justify-center gap-3 shrink-0">
-              <button
-                type="button"
-                onClick={() => onStart('builder')}
-                className="px-6 py-3.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-[#f7f4ee] font-semibold text-sm border border-white/10 transition-colors cursor-pointer"
+        <section className="border-y border-[#E4E4E0] bg-white">
+          <div className="mx-auto grid max-w-[1360px] gap-12 px-6 py-20 lg:grid-cols-[0.9fr_1.1fr] lg:items-center lg:px-10 lg:py-28">
+            <Reveal className="max-w-xl">
+              <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#2563EB] sm:text-sm">
+                Людина завжди поруч
+              </p>
+              <h2 className="font-display mt-4 text-3xl font-semibold leading-[1.15] tracking-[-0.06em] text-[#141413] sm:text-4xl lg:text-[42px]">
+                AI розпізнає момент, коли потрібна команда
+              </h2>
+              <p className="mt-5 text-base leading-relaxed text-[#5C5C58] lg:text-lg">
+                Коли клієнт просить менеджера або потрібна персональна консультація,
+                amiGo збирає контакт, передає контекст у live inbox і надсилає
+                сповіщення в Telegram.
+              </p>
+              <ul className="mt-8 space-y-4 text-base text-[#5C5C58]">
+                {[
+                  'Передача діалогу з історією повідомлень',
+                  'Контакт відвідувача прямо у віджеті',
+                  'Відповідь менеджера з єдиного inbox',
+                ].map((item) => (
+                  <li key={item} className="flex items-center gap-2.5">
+                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#EEF4FF]">
+                      <Check className="h-4 w-4 text-[#2563EB]" />
+                    </span>
+                    {item}
+                  </li>
+                ))}
+              </ul>
+            </Reveal>
+
+            <Reveal className="grid gap-4 sm:grid-cols-[1fr_0.8fr]" delay={100}>
+              <div className="rounded-2xl border border-[#E4E4E0] bg-[#FBFBF9] p-6 lg:p-8">
+                <div className="mb-5 flex items-center gap-3 border-b border-[#E4E4E0] pb-4">
+                  <Headset className="h-6 w-6 text-[#2563EB]" />
+                  <span className="text-base font-semibold text-[#141413]">Діалог клієнта</span>
+                  <span className="ml-auto rounded-full bg-[#FFF2E5] px-3 py-1.5 text-[11px] font-semibold text-[#B45309]">ЕСКАЛАЦІЯ</span>
+                </div>
+                <div className="space-y-3">
+                  <div className="user-bubble-animated-border ml-auto max-w-[85%] rounded-xl px-4 py-3 text-sm leading-relaxed text-[#F8FAFC]">
+                    Можна поговорити з живою людиною?
+                  </div>
+                  <div className="flex items-start gap-2">
+                    <BrandLogo size="sm" decorative />
+                    <div className="max-w-[90%] rounded-xl border border-[#E4E4E0] bg-white px-4 py-3 text-[13px] leading-relaxed text-[#5C5C58]">
+                      Так, передаю розмову менеджеру. Залиште номер — він зателефонує.
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#D8E3F8] bg-[#EEF4FF] p-4">
+                    <label className="block text-xs font-semibold text-[#2857A7]">
+                      Контакт для зв’язку
+                    </label>
+                    <div className="mt-3 flex items-center justify-between rounded-lg border border-[#D8E3F8] bg-white px-3 py-2.5 text-xs text-[#777772]">
+                      +380 99 123 45 67
+                      <Check className="h-3 w-3 text-emerald-600" />
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div className="flex flex-col justify-center gap-4">
+                <div className="rounded-2xl border border-[#C7D8FB] bg-[#EEF4FF] p-6 shadow-[0_12px_30px_-24px_rgba(37,99,235,0.5)]">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#2563EB] text-white">
+                      <Bell className="h-6 w-6" />
+                    </div>
+                    <div>
+                      <p className="text-sm font-semibold text-[#141413]">Нове звернення</p>
+                      <p className="text-xs text-[#777772]">Telegram · щойно</p>
+                    </div>
+                  </div>
+                  <p className="mt-4 text-[13px] leading-relaxed text-[#5C5C58]">
+                    Клієнт просить консультацію. Контакт і контекст у live inbox.
+                  </p>
+                  <div className="mt-4 flex items-center gap-2 text-xs font-semibold text-[#2563EB]">
+                    Відкрити діалог <ArrowRight className="h-4 w-4" />
+                  </div>
+                </div>
+                <div className="rounded-xl border border-[#E4E4E0] bg-white px-5 py-4 text-xs text-[#5C5C58]">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="animate-live-pulse h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                    Менеджер може продовжити розмову
+                  </span>
+                </div>
+              </div>
+            </Reveal>
+          </div>
+        </section>
+
+        <section id="architecture" className="mx-auto max-w-[1360px] px-6 py-20 lg:px-10 lg:py-28">
+          <div className="mb-10 max-w-2xl">
+            <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#2563EB] sm:text-sm">
+              Продумано для реального бізнесу
+            </p>
+            <h2 className="font-display mt-4 text-3xl font-semibold leading-[1.15] tracking-[-0.06em] text-[#141413] sm:text-4xl lg:text-[42px]">
+              Проста студія. Надійна архітектура.
+            </h2>
+            <p className="mt-4 text-base leading-relaxed text-[#5C5C58] lg:text-lg">
+              Кожна частина amiGo працює разом — від авторизації до відповіді клієнту.
+            </p>
+          </div>
+          <div id="capabilities" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {ARCHITECTURE.map(({ icon: Icon, title, detail, tag }, index) => (
+              <Reveal
+                key={title}
+                delay={index * 100}
               >
-                Відкрити конструктор
-              </button>
-              <button
-                type="button"
-                onClick={() => onStart('chat')}
-                className="inline-flex items-center gap-2 px-7 py-3.5 rounded-xl bg-gradient-to-r from-[#ebd4b0] to-[#c7a36e] hover:brightness-105 text-[#12110f] font-extrabold text-sm shadow-lg shadow-[#dfc296]/15 transition-all cursor-pointer"
-              >
-                <Rocket className="w-4 h-4" />
-                <span>Запустити чат</span>
-              </button>
+                <article className="card-lift rounded-2xl border border-[#E4E4E0] bg-white p-7 lg:p-9">
+                  <div className="flex items-center justify-between">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#EEF4FF] text-[#2563EB]">
+                      <Icon className="h-6 w-6" />
+                    </div>
+                    <span className="font-mono text-[11px] font-semibold tracking-wide text-[#8A8A84]">
+                      {tag}
+                    </span>
+                  </div>
+                  <h3 className="mt-7 text-xl font-semibold tracking-[-0.02em] text-[#141413] lg:text-[22px]">
+                    {title}
+                  </h3>
+                  <p className="mt-3 text-[15px] leading-relaxed text-[#5C5C58] lg:text-base">{detail}</p>
+                </article>
+              </Reveal>
+            ))}
+          </div>
+        </section>
+
+        <section id="faq" className="border-y border-[#E4E4E0] bg-white">
+          <div className="mx-auto grid max-w-[1360px] gap-12 px-6 py-20 lg:grid-cols-[0.7fr_1.3fr] lg:px-10 lg:py-28">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#2563EB] sm:text-sm">
+                FAQ
+              </p>
+              <h2 className="font-display mt-4 text-3xl font-semibold leading-[1.15] tracking-[-0.06em] text-[#141413] sm:text-4xl lg:text-[42px]">
+                Маєте питання?
+              </h2>
+              <p className="mt-4 max-w-lg text-base leading-relaxed text-[#5C5C58] lg:text-lg">
+                Коротко про запуск, безпеку, брендинг і допомогу команди.
+              </p>
+            </div>
+            <div className="divide-y divide-[#E4E4E0] border-y border-[#E4E4E0]">
+              {FAQ_ITEMS.map(({ question, answer }, index) => {
+                const isOpen = openFaqIndex === index;
+                return (
+                  <div key={question}>
+                    <button
+                      type="button"
+                      onClick={() => setOpenFaqIndex(isOpen ? null : index)}
+                      aria-expanded={isOpen}
+                      className="flex w-full items-center justify-between gap-6 py-6 text-left"
+                    >
+                      <span className="text-[15px] font-semibold text-[#141413] lg:text-base">{question}</span>
+                      <ChevronDown
+                        className={`h-5 w-5 shrink-0 text-[#777772] transition-transform ${
+                          isOpen ? 'rotate-180 text-[#2563EB]' : ''
+                        }`}
+                      />
+                    </button>
+                    {isOpen && (
+                      <p className="max-w-3xl pb-6 pr-10 text-[15px] leading-relaxed text-[#5C5C58] animate-fade-up lg:text-base">
+                        {answer}
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
         </section>
-      </div>
 
-      <footer className="relative z-10 border-t border-white/10 py-8 px-6 text-center text-xs text-stone-500">
-        amiGo AI • Інтелектуальна платформа клієнтської підтримки
+        <section className="mx-auto max-w-[1360px] px-6 py-20 lg:px-10 lg:py-28">
+          <Reveal className="relative overflow-hidden rounded-3xl bg-[#18181B] px-8 py-14 text-white sm:px-12 lg:px-16 lg:py-16">
+            <div className="pointer-events-none absolute -right-16 -top-24 h-80 w-80 rounded-full bg-[#2563EB]/25 blur-3xl" />
+            <div className="relative flex flex-col items-start justify-between gap-9 md:flex-row md:items-center">
+              <div className="max-w-xl">
+                <p className="font-mono text-xs font-semibold uppercase tracking-[0.16em] text-[#9CB8FF]">
+                  amiGo workspace
+                </p>
+                <h2 className="font-display mt-4 text-3xl font-semibold leading-[1.15] tracking-[-0.06em] sm:text-4xl lg:text-[42px]">
+                  Відповідайте швидше. Не втрачайте жодного ліда.
+                </h2>
+                <p className="mt-4 text-base leading-relaxed text-white/70 lg:text-lg">
+                  Створіть консультанта та передайте рутину AI, залишивши важливі рішення команді.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onStart('builder')}
+                className="inline-flex shrink-0 items-center gap-2.5 rounded-lg bg-white px-7 py-4 text-base font-semibold text-[#18181B] transition-colors hover:bg-[#F0EFEA]"
+              >
+                Відкрити студію
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
+          </Reveal>
+        </section>
+      </main>
+
+      <footer className="border-t border-[#E4E4E0] bg-white">
+        <div className="mx-auto grid max-w-[1360px] gap-8 px-6 py-10 lg:px-10 md:grid-cols-[1fr_auto_1fr] md:items-center">
+          <a
+            href="#top"
+            className="flex items-center gap-2 text-sm font-semibold text-[#141413]"
+          >
+            <BrandLogo size="sm" decorative />
+            <span className="font-display text-sm font-bold">amiGo</span>
+          </a>
+          <nav className="flex flex-wrap gap-x-6 gap-y-3 text-sm font-medium text-[#5C5C58]">
+            <a className="hover:text-[#2563EB]" href="#capabilities">Можливості</a>
+            <a className="hover:text-[#2563EB]" href="#workflow">Запуск</a>
+            <a className="hover:text-[#2563EB]" href="#architecture">Архітектура</a>
+            <a className="hover:text-[#2563EB]" href="#faq">FAQ</a>
+          </nav>
+          <div className="flex items-center gap-2.5 text-sm text-[#777772] md:justify-end">
+            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#EEF4FF] text-[#2563EB]">
+              <Check className="h-5 w-5" />
+            </span>
+            Groq + Gemini · Cloudflare D1 + KV
+          </div>
+          <p className="text-xs text-[#8A8A84] md:col-span-3 md:border-t md:border-[#E4E4E0] md:pt-6">
+            amiGo · Хмарна платформа для клієнтських розмов
+          </p>
+        </div>
       </footer>
     </div>
   );

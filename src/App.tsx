@@ -24,7 +24,6 @@ import { BotEditor } from './components/BotEditor';
 import { ChatArea } from './components/ChatArea';
 import { LandingPage } from './components/LandingPage';
 import { PublicChatPage } from './components/PublicChatPage';
-import { AppBackground } from './components/AppBackground';
 import {
   buildEmbedWidgetCode,
   buildPublicBotUrl,
@@ -439,9 +438,7 @@ export function App() {
   }
 
   return (
-    <div className="relative h-screen bg-[#090908] text-[#f3efe6] flex overflow-hidden selection:bg-[#dfc296]/30 selection:text-[#f7f4ee]">
-      <AppBackground variant="studio" />
-
+    <div className="flex h-screen overflow-hidden bg-[#F7F7F5] text-[#141413]">
       <Sidebar
         bots={safeBots}
         escalationCounts={escalationCounts}
@@ -454,95 +451,98 @@ export function App() {
         onGoHome={() => setShowLanding(true)}
       />
 
-      <main className="relative z-10 flex-1 flex flex-col min-w-0">
-        <header className="h-16 px-6 border-b border-white/10 bg-[#0d0c0b]/85 backdrop-blur-xl flex items-center justify-between gap-4 shrink-0">
+      <main className="animate-fade-up flex min-w-0 flex-1 flex-col">
+        <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[#E4E4E0] bg-white px-4">
           <div className="min-w-0 flex items-center gap-3">
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h1 className="text-base font-bold text-[#f7f4ee] truncate">
+              <div className="flex items-center gap-2.5">
+                <h1 className="truncate text-sm font-semibold tracking-[-0.02em] text-[#141413]">
                   {activeBot.botName}
                 </h1>
                 <span
                   title={activeBot.model}
-                  className="hidden md:inline-flex shrink-0 items-center gap-1 whitespace-nowrap px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#dfc296]/12 text-[#dfc296] border border-[#dfc296]/25"
+                  className="hidden shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-[#E4E4E0] bg-[#F7F7F5] px-2 py-1 font-mono text-[9px] text-[#5C5C58] lg:inline-flex"
                 >
-                  <Sparkles className="w-3 h-3" />
-                  Groq · {activeBot.model}
+                  <Sparkles className="h-3 w-3 text-[#2563EB]" />
+                  {activeBot.model}
                 </span>
               </div>
-              <p className="text-xs text-stone-400 truncate">
-                Компанія:{' '}
-                <span className="text-stone-300">
-                  {activeBot.knowledgeBase?.companyName || 'Не вказано'}
-                </span>
+              <p className="truncate text-[10px] text-[#777772]">
+                {activeBot.knowledgeBase?.companyName || 'Компанія не вказана'}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-1 bg-[#141311] p-1 rounded-xl border border-white/10 shadow-inner">
+          <div className="flex min-w-0 items-center gap-2">
+            <div className="flex items-center gap-0.5 rounded-lg border border-[#E4E4E0] bg-[#F7F7F5] p-1">
               <button
                 onClick={() => setActiveTab('chat')}
-                className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-sm font-semibold transition-all duration-200 cursor-pointer ${
+                className={`flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                   activeTab === 'chat'
-                    ? 'bg-gradient-to-r from-[#ebd4b0] to-[#c7a36e] text-[#12110f] shadow-md shadow-[#dfc296]/15'
-                    : 'text-stone-400 hover:text-white hover:bg-white/5'
+                    ? 'bg-white text-[#141413] shadow-sm'
+                    : 'text-[#777772] hover:text-[#141413]'
                 }`}
+                aria-pressed={activeTab === 'chat'}
               >
-                <MessageSquare className="w-4 h-4" />
-                <span className="hidden sm:inline">Тест чату</span>
+                <MessageSquare className="h-3.5 w-3.5" />
+                <span className="hidden md:inline">Тест чату</span>
               </button>
 
               <button
                 onClick={() => setActiveTab('builder')}
-                className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-sm font-semibold transition-all duration-200 cursor-pointer ${
+                className={`flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                   activeTab === 'builder'
-                    ? 'bg-gradient-to-r from-[#ebd4b0] to-[#c7a36e] text-[#12110f] shadow-md shadow-[#dfc296]/15'
-                    : 'text-stone-400 hover:text-white hover:bg-white/5'
+                    ? 'bg-white text-[#141413] shadow-sm'
+                    : 'text-[#777772] hover:text-[#141413]'
                 }`}
+                aria-pressed={activeTab === 'builder'}
               >
-                <Settings2 className="w-4 h-4" />
-                <span className="hidden sm:inline">Конструктор та JSON</span>
+                <Settings2 className="h-3.5 w-3.5" />
+                <span className="hidden md:inline">Конструктор</span>
               </button>
+              {currentUser && (
+                <button
+                  type="button"
+                  onClick={() => setIsInboxOpen(true)}
+                  aria-pressed={isInboxOpen}
+                  className={`relative flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                    isInboxOpen
+                      ? 'bg-white text-[#141413] shadow-sm'
+                      : 'text-[#777772] hover:text-[#141413]'
+                  }`}
+                >
+                  <MessagesSquare className="h-3.5 w-3.5 text-[#2563EB]" />
+                  <span className="hidden 2xl:inline">Діалоги клієнтів</span>
+                  {needsHumanCount > 0 && (
+                    <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-[#2563EB] px-1 text-[9px] font-bold text-white">
+                      {needsHumanCount}
+                    </span>
+                  )}
+                </button>
+              )}
             </div>
-
-            {currentUser && (
-              <button
-                type="button"
-                onClick={() => setIsInboxOpen(true)}
-                className="relative flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-semibold text-stone-200 bg-white/[0.04] hover:bg-white/10 border border-white/10 transition-colors cursor-pointer"
-              >
-                <MessagesSquare className="w-4 h-4 text-[#dfc296]" />
-                <span className="hidden lg:inline">Діалоги клієнтів</span>
-                {needsHumanCount > 0 && (
-                  <span className="min-w-5 h-5 px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center">
-                    {needsHumanCount}
-                  </span>
-                )}
-              </button>
-            )}
 
             <button
               type="button"
               onClick={handleOpenPublishModal}
-              className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold bg-[#f3efe6] hover:bg-white text-[#12110f] shadow-lg shadow-black/30 hover:-translate-y-0.5 active:translate-y-0 transition-all duration-200 cursor-pointer"
+              className="flex shrink-0 items-center gap-1.5 rounded-lg bg-[#18181B] px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#27272A]"
             >
-              <Globe className="w-4 h-4" />
+              <Globe className="h-3.5 w-3.5" />
               <span>Опублікувати</span>
             </button>
 
-            <div className="flex items-center gap-2.5 pl-2 border-l border-white/10">
+            <div className="flex items-center gap-2 border-l border-[#E4E4E0] pl-2">
               {authLoading ? (
-                <span className="text-xs text-stone-400">Перевірка...</span>
+                <span className="hidden text-[10px] text-[#777772] sm:inline">Перевірка...</span>
               ) : currentUser ? (
                 <div className="flex items-center gap-2.5">
-                  <span className="hidden lg:inline text-xs text-stone-300 truncate max-w-[160px]">
+                  <span className="hidden max-w-[150px] truncate rounded-full bg-[#F0EFEA] px-2.5 py-1.5 text-[10px] text-[#5C5C58] lg:inline">
                     {currentUser.email}
                   </span>
                   <button
                     type="button"
                     onClick={handleLogout}
-                    className="px-3 py-1.5 text-xs font-medium rounded-xl bg-white/8 hover:bg-white/15 border border-white/10 text-stone-200 transition cursor-pointer"
+                    className="rounded-lg px-2 py-1.5 text-[10px] font-semibold text-[#5C5C58] transition-colors hover:bg-[#F0EFEA] hover:text-[#141413]"
                   >
                     Вийти
                   </button>
@@ -572,7 +572,7 @@ export function App() {
             />
           </div>
         ) : (
-          <div className="flex-1 overflow-y-auto p-6">
+          <div className="flex-1 overflow-y-auto bg-[#F7F7F5] p-4 sm:p-6">
             <BotEditor bot={activeBot} onUpdateBot={handleUpdateBot} />
           </div>
         )}
@@ -590,11 +590,11 @@ export function App() {
       {isPublishModalOpen && (
         <div
           onClick={() => setIsPublishModalOpen(false)}
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg glass-card rounded-3xl p-6 space-y-5 animate-message-in max-h-[90vh] overflow-y-auto"
+            className="daylight-modal w-full max-h-[90vh] max-w-lg space-y-5 overflow-y-auto rounded-2xl border border-[#E4E4E0] bg-white p-6 shadow-2xl animate-message-in"
           >
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
@@ -754,14 +754,14 @@ export function App() {
       {botPendingDelete && (
         <div
           onClick={handleCancelDeleteBot}
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm"
         >
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="delete-bot-title"
             onClick={(event) => event.stopPropagation()}
-            className="w-full max-w-lg glass-card rounded-3xl p-6 space-y-5 animate-message-in max-h-[90vh] overflow-y-auto"
+            className="daylight-modal w-full max-w-lg rounded-2xl border border-[#E4E4E0] bg-white p-6 space-y-5 shadow-2xl animate-message-in max-h-[90vh] overflow-y-auto"
           >
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-rose-500/15 text-rose-300 border border-rose-400/25 flex items-center justify-center">

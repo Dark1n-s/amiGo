@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import ReactMarkdown from 'react-markdown';
 import {
   Send,
@@ -35,12 +35,13 @@ interface ChatAreaProps {
   statusError?: string | null;
   footerContent?: ReactNode;
   accentColor?: string;
+  accentTextColor?: string;
 }
 
 const QUICK_PROMPTS = [
-  'Розкажи, які послуги надає ваша компанія?',
-  'Скільки коштує розробка та які терміни?',
-  'Як з вами можна зв’язатися та який графік роботи?',
+  'Які у вас послуги та ціни?',
+  "З'єднайте з живим менеджером",
+  'Мій телефон +380991234567',
 ];
 
 export function ChatArea({
@@ -57,6 +58,7 @@ export function ChatArea({
   statusError,
   footerContent,
   accentColor,
+  accentTextColor,
 }: ChatAreaProps) {
   const [inputValue, setInputValue] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -195,8 +197,21 @@ export function ChatArea({
   const horizontalPad = compact ? 'px-3.5' : 'px-6';
 
   return (
-    <div className="flex-1 flex flex-col h-full max-w-4xl w-full mx-auto overflow-hidden">
-      <div className={`${horizontalPad} pt-3 pb-1.5 flex items-center justify-between gap-2`}>
+    <div
+      className={`chat-playground min-h-0 flex-1 ${
+        publicBotId
+          ? 'flex h-full w-full flex-col overflow-hidden'
+          : 'grid grid-cols-1 gap-4 overflow-hidden p-4 xl:grid-cols-[minmax(0,1fr)_20rem]'
+      }`}
+    >
+      <section
+        className={`flex min-h-0 flex-col overflow-hidden ${
+          publicBotId
+            ? 'h-full w-full'
+            : 'rounded-xl border border-[#E4E4E0] bg-white shadow-[0_2px_8px_rgba(20,20,19,0.035)]'
+        }`}
+      >
+      <div className={`${horizontalPad} flex items-center justify-between gap-2 border-b border-[#E4E4E0] py-3`}>
         <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-white/[0.04] border border-white/10 text-xs text-stone-300">
           <span className="relative flex h-2 w-2">
             {chatStatus === 'bot' && (
@@ -219,7 +234,7 @@ export function ChatArea({
               ? 'Менеджер у чаті'
               : (
                 <>
-                  Онлайн: <strong className="text-[#f7f4ee]">{personaName}</strong>
+                  Онлайн:                   <strong className="text-[#141413]">{personaName}</strong>
                 </>
               )}
           </span>
@@ -231,7 +246,7 @@ export function ChatArea({
               type="button"
               onClick={handleRequestManager}
               disabled={isRequestingManager}
-              className="inline-flex items-center gap-1.5 text-xs text-stone-400 hover:text-[#dfc296] px-2 py-1 rounded-lg hover:bg-[#dfc296]/10 transition-all cursor-pointer disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs text-[#5C5C58] transition-all hover:bg-[#EEF4FF] hover:text-[#2563EB] cursor-pointer disabled:opacity-50"
             >
               <Headset className="w-3.5 h-3.5" />
               <span>{isRequestingManager ? 'Викликаємо...' : 'Покликати менеджера'}</span>
@@ -241,10 +256,10 @@ export function ChatArea({
             <button
               type="button"
               onClick={handleClearHistory}
-              className="flex items-center gap-1.5 text-xs text-stone-400 hover:text-rose-400 px-2 py-1 rounded-lg hover:bg-rose-500/10 transition-all cursor-pointer"
+              className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs text-[#777772] transition-all hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              <span>Очистити</span>
+              <span>Очистити чат</span>
             </button>
           )}
         </div>
@@ -252,7 +267,7 @@ export function ChatArea({
 
       {statusError && (
         <div className={`${horizontalPad} pt-2`}>
-          <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-xs text-rose-200">
+          <div className="rounded-xl border border-rose-200 bg-rose-50 p-2.5 text-xs text-rose-700">
             {statusError}
           </div>
         </div>
@@ -260,14 +275,14 @@ export function ChatArea({
 
       <div className={`flex-1 overflow-y-auto ${horizontalPad} py-3 space-y-4`}>
         <div className="flex items-start gap-2.5 animate-message-in">
-          <div className="w-8 h-8 rounded-xl bg-[#181714] border border-[#dfc296]/40 text-[#dfc296] font-extrabold text-xs flex items-center justify-center shrink-0 mt-0.5 shadow-md shadow-black/40">
+          <div className="w-8 h-8 rounded-xl bg-[#EEF4FF] border border-[#D8E3F8] text-[#2563EB] font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">
             {personaInitial}
           </div>
-          <div className="glass-card rounded-2xl rounded-tl-sm px-3.5 py-3 max-w-[85%]">
-            <div className="text-xs font-semibold bg-gradient-to-r from-[#f3efe6] to-[#dfc296] bg-clip-text text-transparent mb-1">
+          <div className="rounded-2xl rounded-tl-sm border border-[#E4E4E0] bg-[#F4F4F1] px-3.5 py-3 max-w-[85%] text-[#141413]">
+            <div className="mb-1 text-xs font-semibold text-[#2563EB]">
               {personaName}
             </div>
-            <p className="text-sm text-stone-200 whitespace-pre-wrap leading-relaxed">
+            <p className="text-sm text-[#141413] whitespace-pre-wrap leading-relaxed">
               {welcomeMessage}
             </p>
           </div>
@@ -276,6 +291,20 @@ export function ChatArea({
         {messages.map((msg) => {
           const isUser = msg.role === 'user';
           const isManager = msg.role === 'manager';
+          const accentText = accentTextColor || (accentColor ? getContrastTextColor(accentColor) : '');
+          const userBubbleTextColor =
+            isUser && publicBotId && accentColor
+              ? accentText === '#12110f'
+                ? '#0F172A'
+                : '#F8FAFC'
+              : '#F8FAFC';
+          const userBubbleStyle =
+            isUser && publicBotId && accentColor
+              ? ({
+                  '--bubble-surface': accentColor,
+                  color: userBubbleTextColor,
+                } as CSSProperties & { '--bubble-surface': string })
+              : undefined;
 
           return (
             <div
@@ -285,15 +314,15 @@ export function ChatArea({
               }`}
             >
               {isUser ? (
-                <div className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 bg-stone-900 border border-white/10 text-[#f3efe6]">
+                <div className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 bg-[#F0EFEA] text-[#5C5C58]">
                   <User className="w-4 h-4" />
                 </div>
               ) : isManager ? (
-                <div className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 bg-[#7fa885]/15 border border-[#7fa885]/35 text-[#98b89c]">
+                <div className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 bg-[#EEF4FF] border border-[#D8E3F8] text-[#2563EB]">
                   <Headset className="w-4 h-4" />
                 </div>
               ) : (
-                <div className="w-8 h-8 rounded-xl bg-[#181714] border border-[#dfc296]/40 text-[#dfc296] font-extrabold text-xs flex items-center justify-center shrink-0 mt-0.5 shadow-md shadow-black/40">
+                <div className="w-8 h-8 rounded-xl bg-[#EEF4FF] border border-[#D8E3F8] text-[#2563EB] font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">
                   {personaInitial}
                 </div>
               )}
@@ -301,46 +330,45 @@ export function ChatArea({
               <div
                 className={`rounded-2xl px-3.5 py-3 max-w-[85%] ${
                   isUser
-                    ? 'bg-gradient-to-br from-[#3d3427] via-[#2f281e] to-[#241f17] text-[#f7f4ee] rounded-tr-sm shadow-xl shadow-black/40 border border-[#dfc296]/30'
+                    ? 'user-bubble-animated-border text-[#F8FAFC] rounded-tr-sm shadow-sm'
                     : isManager
-                    ? 'bg-[#7fa885]/10 border border-[#7fa885]/30 text-stone-100 rounded-tl-sm'
-                    : 'glass-card text-stone-200 rounded-tl-sm'
+                    ? 'bg-[#EEF4FF] border border-[#D8E3F8] text-[#141413] rounded-tl-sm'
+                    : 'bg-[#F4F4F1] border border-[#E4E4E0] text-[#141413] rounded-tl-sm'
                 }`}
-                style={
-                  isUser && publicBotId && accentColor
-                    ? {
-                        backgroundColor: accentColor,
-                        borderColor: accentColor,
-                        color: getContrastTextColor(accentColor),
-                      }
-                    : undefined
-                }
+                style={userBubbleStyle}
               >
                 <div
                   className={`flex items-center justify-between gap-3 text-[11px] mb-1 ${
                     isUser
-                      ? 'text-[#dfc296]'
+                      ? ''
                       : isManager
-                      ? 'text-[#98b89c]'
-                      : 'font-semibold bg-gradient-to-r from-[#f3efe6] to-[#dfc296] bg-clip-text text-transparent'
+                      ? 'text-[#2563EB]'
+                      : 'font-semibold text-[#2563EB]'
                   }`}
+                  style={isUser ? { color: userBubbleTextColor, opacity: 0.8 } : undefined}
                 >
                   <span>{isUser ? 'Ви' : isManager ? 'Менеджер' : personaName}</span>
                   {studioBot && !publicBotId && !isUser && !isManager && msg.isFallback && (
                     <span
                       title={msg.fallbackReason}
-                      className="ml-auto rounded-full border border-amber-300/20 bg-amber-300/[0.08] px-1.5 py-0.5 text-[9px] font-medium text-amber-200/80"
+                      className="ml-auto rounded-full border border-[#F2D8A7] bg-[#FFF8E8] px-1.5 py-0.5 text-[9px] font-medium text-[#8A5A10]"
                     >
                       Fallback: Gemini
                     </span>
                   )}
-                  <span className="text-stone-400/80 font-normal">
+                  <span
+                    className={`font-normal ${isUser ? '' : 'text-[#8A8A84]'}`}
+                    style={isUser ? { color: userBubbleTextColor, opacity: 0.72 } : undefined}
+                  >
                     {msg.timestamp}
                   </span>
                 </div>
 
                 {isUser ? (
-                  <p className="text-sm whitespace-pre-wrap leading-relaxed">
+                  <p
+                    className="text-sm text-[#F8FAFC] whitespace-pre-wrap leading-relaxed"
+                    style={{ color: userBubbleTextColor }}
+                  >
                     {msg.text}
                   </p>
                 ) : (
@@ -351,12 +379,12 @@ export function ChatArea({
                           <p className="mb-2 last:mb-0">{children}</p>
                         ),
                         ul: ({ children }) => (
-                          <ul className="list-disc pl-4 space-y-1 my-1.5 marker:text-[#dfc296]">
+                          <ul className="list-disc pl-4 space-y-1 my-1.5 marker:text-[#2563EB]">
                             {children}
                           </ul>
                         ),
                         ol: ({ children }) => (
-                          <ol className="list-decimal pl-4 space-y-1 my-1.5 marker:text-[#dfc296]">
+                          <ol className="list-decimal pl-4 space-y-1 my-1.5 marker:text-[#2563EB]">
                             {children}
                           </ol>
                         ),
@@ -364,7 +392,7 @@ export function ChatArea({
                           <li className="leading-relaxed">{children}</li>
                         ),
                         strong: ({ children }) => (
-                          <strong className="font-semibold text-[#f7f4ee]">
+                          <strong className="font-semibold text-[#141413]">
                             {children}
                           </strong>
                         ),
@@ -381,10 +409,10 @@ export function ChatArea({
 
         {isLoading && chatStatus !== 'human_active' && (
           <div className="flex items-start gap-2.5 animate-message-in">
-            <div className="w-8 h-8 rounded-xl bg-[#181714] border border-[#dfc296]/40 text-[#dfc296] font-extrabold text-xs flex items-center justify-center shrink-0 animate-pulse">
+            <div className="w-8 h-8 rounded-xl bg-[#EEF4FF] border border-[#D8E3F8] text-[#2563EB] font-bold text-xs flex items-center justify-center shrink-0 animate-pulse">
               {personaInitial}
             </div>
-            <div className="glass-card border-[#dfc296]/30 rounded-2xl rounded-tl-sm px-3.5 py-3 text-xs text-[#dfc296] flex items-center gap-1.5">
+            <div className="rounded-2xl rounded-tl-sm border border-[#D8E3F8] bg-[#EEF4FF] px-3.5 py-3 text-xs text-[#2563EB] flex items-center gap-1.5">
               <span className="w-1.5 h-1.5 rounded-full bg-[#f3efe6] animate-bounce" />
               <span className="w-1.5 h-1.5 rounded-full bg-[#dfc296] animate-bounce [animation-delay:150ms]" />
               <span className="w-1.5 h-1.5 rounded-full bg-[#7fa885] animate-bounce [animation-delay:300ms]" />
@@ -396,7 +424,7 @@ export function ChatArea({
         )}
 
         {error && (
-          <div className="p-3 rounded-2xl bg-rose-500/15 backdrop-blur-md border border-rose-500/30 flex items-start gap-2 text-xs text-rose-200 animate-message-in">
+          <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 flex items-start gap-2 text-xs text-rose-700 animate-message-in">
             <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
             <span>{error}</span>
           </div>
@@ -405,7 +433,7 @@ export function ChatArea({
         <div ref={messagesEndRef} />
       </div>
 
-      {messages.length === 0 && chatStatus === 'bot' && (
+      {!publicBotId && chatStatus === 'bot' && (
         <div className={`${horizontalPad} pb-2.5 flex flex-wrap gap-1.5`}>
           {QUICK_PROMPTS.map((prompt) => (
             <button
@@ -413,9 +441,9 @@ export function ChatArea({
               type="button"
               onClick={() => handleSendMessage(prompt)}
               disabled={isLoading}
-              className="flex items-center gap-1.5 text-xs bg-white/[0.04] hover:bg-[#dfc296]/15 text-stone-300 hover:text-white border border-white/10 hover:border-[#dfc296]/40 px-3 py-1.5 rounded-full shadow-sm transition-all duration-200 cursor-pointer disabled:opacity-50 text-left"
+              className="flex items-center gap-1.5 rounded-full border border-[#E4E4E0] bg-white px-3 py-1.5 text-left text-xs text-[#5C5C58] shadow-sm transition-all hover:border-[#B9CCF6] hover:bg-[#F5F8FF] hover:text-[#2563EB] cursor-pointer disabled:opacity-50"
             >
-              <Sparkles className="w-3 h-3 text-[#dfc296] shrink-0" />
+              <Sparkles className="w-3 h-3 text-[#2563EB] shrink-0" />
               <span>{prompt}</span>
             </button>
           ))}
@@ -426,9 +454,9 @@ export function ChatArea({
 
       <form
         onSubmit={handleFormSubmit}
-        className={`p-2 pl-3.5 ${
-          compact ? 'mx-3.5 mb-3.5' : 'mx-6 mb-5'
-        } glass-card focus-within:border-[#dfc296]/50 rounded-2xl flex items-center gap-2 transition-all duration-200`}
+        className={`mx-3 mb-3 mt-0 rounded-xl border border-[#E4E4E0] bg-white p-2 pl-3.5 sm:mx-4 ${
+          compact ? 'mb-3' : ''
+        } flex items-center gap-2 transition-all duration-200 focus-within:border-[#2563EB] focus-within:ring-2 focus-within:ring-[#2563EB]/10`}
       >
         <input
           type="text"
@@ -442,16 +470,16 @@ export function ChatArea({
               ? 'Менеджер скоро приєднається...'
               : `Запитайте у ${personaName}...`
           }
-          className="flex-1 min-w-0 bg-transparent text-sm text-[#f7f4ee] placeholder-stone-500 focus:outline-none disabled:opacity-50"
+          className="flex-1 min-w-0 bg-transparent text-sm text-[#141413] placeholder:text-[#8A8A84] focus:outline-none disabled:opacity-50"
         />
         <button
           type="submit"
           disabled={!inputValue.trim() || isLoading}
-          className={`p-2 rounded-xl ${
+          className={`p-2 rounded-lg ${
             publicBotId && accentColor
-              ? 'hover:brightness-105 active:scale-95 disabled:bg-stone-800 disabled:text-stone-600'
-              : 'bg-gradient-to-r from-[#ebd4b0] to-[#c7a36e] hover:brightness-105 active:scale-95 disabled:from-stone-800 disabled:to-stone-800 disabled:text-stone-600'
-          } shadow-md shadow-[#dfc296]/15 disabled:shadow-none transition-all duration-200 cursor-pointer disabled:cursor-not-allowed shrink-0`}
+              ? 'hover:brightness-105 active:scale-95 disabled:bg-[#F0EFEA] disabled:text-[#8A8A84]'
+              : 'bg-[#18181B] text-white hover:bg-[#27272A] active:scale-95 disabled:bg-[#F0EFEA] disabled:text-[#8A8A84]'
+          } transition-all duration-200 cursor-pointer disabled:cursor-not-allowed shrink-0`}
           style={
             publicBotId && accentColor && inputValue.trim() && !isLoading
               ? {
@@ -464,6 +492,48 @@ export function ChatArea({
           <Send className="w-4 h-4" />
         </button>
       </form>
+      </section>
+      {!publicBotId && (
+        <aside className="hidden min-h-0 flex-col gap-3 xl:flex">
+          <section className="rounded-xl border border-[#E4E4E0] bg-white p-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-xs font-semibold text-[#141413]">Live session inspector</h2>
+              <span className="rounded-full bg-[#ECFDF3] px-2 py-1 text-[9px] font-semibold text-[#17803D]">ACTIVE</span>
+            </div>
+            <div className="mt-4 rounded-lg bg-[#F7F7F5] p-3">
+              <p className="text-[10px] uppercase tracking-wide text-[#8A8A84]">Routing</p>
+              <p className="mt-1 text-xs font-semibold text-[#141413]">Groq Primary · Gemini Fallback</p>
+              <p className="mt-1 break-all font-mono text-[9px] text-[#777772]">{studioBot?.model || 'llama-3.1-8b-instant'}</p>
+            </div>
+            <div className="mt-3 rounded-lg bg-[#F7F7F5] p-3">
+              <p className="text-[10px] uppercase tracking-wide text-[#8A8A84]">Стиль спілкування</p>
+              <p className="mt-1 text-xs font-medium text-[#141413]">
+                {studioBot?.tone === 'formal' ? 'Офіційно-діловий' : studioBot?.tone === 'concise' ? 'Максимально лаконічний' : 'Дружній та привітний'}
+              </p>
+            </div>
+          </section>
+          <section className="rounded-xl border border-[#E4E4E0] bg-white p-4">
+            <h2 className="text-xs font-semibold text-[#141413]">Коли передати людині</h2>
+            <ul className="mt-3 space-y-2 text-xs leading-5 text-[#5C5C58]">
+              <li className="flex gap-2"><span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-[#2563EB]" />Клієнт просить зв’язати з менеджером</li>
+              <li className="flex gap-2"><span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-[#2563EB]" />Потрібна індивідуальна консультація</li>
+              <li className="flex gap-2"><span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-[#2563EB]" />Зібрано контакт для зворотного зв’язку</li>
+            </ul>
+          </section>
+          <a
+            href={studioBot?.publishedId ? `/c/${encodeURIComponent(studioBot.publishedId)}` : undefined}
+            target={studioBot?.publishedId ? '_blank' : undefined}
+            rel={studioBot?.publishedId ? 'noreferrer' : undefined}
+            aria-disabled={!studioBot?.publishedId}
+            className={`mt-auto flex items-center justify-between rounded-xl border border-[#E4E4E0] bg-white p-4 text-xs font-semibold text-[#141413] transition-colors ${
+              studioBot?.publishedId ? 'hover:border-[#B9CCF6] hover:bg-[#F5F8FF]' : 'cursor-not-allowed opacity-60'
+            }`}
+          >
+            Тестувати публічний віджет
+            <Sparkles className="h-4 w-4 text-[#2563EB]" />
+          </a>
+        </aside>
+      )}
     </div>
   );
 }

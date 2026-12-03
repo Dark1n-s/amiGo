@@ -1,5 +1,6 @@
-import { Plus, Trash2, PanelLeftClose, PanelLeftOpen, ShieldCheck } from 'lucide-react';
+import { Plus, Trash2, PanelLeftClose, PanelLeftOpen, Cloud } from 'lucide-react';
 import type { BotConfig } from '../types/bot';
+import { BrandLogo } from './BrandLogo';
 
 interface SidebarProps {
   bots: BotConfig[];
@@ -26,61 +27,59 @@ export function Sidebar({
 }: SidebarProps) {
   return (
     <aside
-      className={`relative z-20 bg-[#0d0c0b]/88 backdrop-blur-xl border-r border-white/10 flex flex-col transition-all duration-300 ease-out shrink-0 ${
-        isOpen ? 'w-72' : 'w-16'
+      className={`relative z-20 flex shrink-0 flex-col border-r border-[#E4E4E0] bg-[#FBFBF9] transition-all duration-200 ${
+        isOpen ? 'w-64' : 'w-16'
       }`}
     >
-      <div className="h-16 px-4 border-b border-white/10 flex items-center justify-between">
+      <div className="flex h-14 items-center justify-between border-b border-[#E4E4E0] px-4">
         {isOpen && (
-          <div
+          <button
+            type="button"
             onClick={onGoHome}
-            title="Повернутися на вступну сторінку"
-            className="flex items-center gap-2 overflow-hidden cursor-pointer group"
+            title="Повернутися на головну"
+            className="flex items-center gap-2 overflow-hidden text-base font-display font-semibold tracking-[-0.06em] text-[#141413]"
           >
-            <span className="font-extrabold text-xl tracking-tight text-[#f7f4ee] group-hover:text-[#dfc296] transition-colors">
-              amiGo
-            </span>
-            <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#dfc296]/15 text-[#dfc296] border border-[#dfc296]/25">
-              AI
-            </span>
-          </div>
+              <BrandLogo size="xs" decorative />
+            amiGo
+          </button>
         )}
-
         <button
+          type="button"
           onClick={onToggle}
           title={isOpen ? 'Згорнути панель' : 'Розгорнути панель'}
-          className={`p-2 rounded-lg text-stone-400 hover:text-white hover:bg-white/10 transition-all duration-200 cursor-pointer ${
+          aria-label={isOpen ? 'Згорнути панель' : 'Розгорнути панель'}
+          className={`rounded-lg p-2 text-[#777772] transition-colors hover:bg-[#F0EFEA] hover:text-[#141413] ${
             !isOpen ? 'mx-auto' : ''
           }`}
         >
           {isOpen ? (
-            <PanelLeftClose className="w-5 h-5" />
+            <PanelLeftClose className="h-4 w-4" />
           ) : (
-            <PanelLeftOpen className="w-5 h-5" />
+            <PanelLeftOpen className="h-4 w-4" />
           )}
         </button>
       </div>
 
       <div className="p-3">
         <button
+          type="button"
           onClick={onCreateBot}
           title="Створити нового бота"
-          className={`w-full flex items-center justify-center gap-2 bg-gradient-to-r from-[#ebd4b0] via-[#dfc296] to-[#c7a36e] animate-gradient hover:brightness-105 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] text-[#12110f] font-bold py-2.5 px-3 rounded-xl shadow-lg shadow-[#dfc296]/15 transition-all duration-200 cursor-pointer ${
-            !isOpen && 'px-0'
+          className={`flex w-full items-center justify-center gap-2 rounded-lg bg-[#18181B] px-3 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#27272A] ${
+            !isOpen ? 'px-0' : ''
           }`}
         >
-          <Plus className="w-5 h-5 shrink-0" />
+          <Plus className="h-4 w-4 shrink-0" />
           {isOpen && <span className="truncate">Створити бота</span>}
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-2.5 py-1 space-y-1.5">
+      <div className="flex-1 space-y-1 overflow-y-auto px-2.5 pb-3">
         {isOpen && (
-          <div className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-stone-500">
-            Ваші боти ({bots.length})
+          <div className="px-2 pb-2 pt-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8A8A84]">
+            Ваші боти <span className="ml-1 font-mono">{bots.length}</span>
           </div>
         )}
-
         {bots.map((bot) => {
           const isActive = bot.id === activeBotId;
           const escalationCount =
@@ -93,69 +92,52 @@ export function Sidebar({
               key={bot.id}
               onClick={() => onSelectBot(bot.id)}
               title={bot.botName}
-              className={`group relative flex items-center justify-between rounded-xl px-2.5 py-2.5 cursor-pointer transition-all duration-200 ${
+              className={`group relative flex cursor-pointer items-center justify-between rounded-xl border-l-2 px-2.5 py-2.5 transition-colors ${
                 isActive
-                  ? 'bg-gradient-to-r from-[#dfc296]/12 via-white/[0.03] to-transparent text-[#f7f4ee] border border-[#dfc296]/35 shadow-md shadow-black/40'
-                  : 'text-stone-400 hover:bg-white/5 hover:text-stone-100 border border-transparent hover:translate-x-0.5'
+                  ? 'border-l-[#2563EB] bg-[#EEF4FF] text-[#141413]'
+                  : 'border-l-transparent text-[#5C5C58] hover:bg-[#F0EFEA]'
               }`}
             >
-              <div className="flex items-center gap-3 min-w-0">
+              <div className="flex min-w-0 items-center gap-3">
                 <div
-                  className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 text-sm font-extrabold transition-all duration-200 ${
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-semibold ${
                     isActive
-                      ? 'bg-[#1a1815] text-[#dfc296] border border-[#dfc296]/45'
-                      : 'bg-stone-900 text-stone-400 border border-white/5 group-hover:text-[#dfc296]'
+                      ? 'bg-white text-[#2563EB] shadow-sm'
+                      : 'bg-[#F0EFEA] text-[#5C5C58]'
                   }`}
                 >
                   {bot.assistantPersonaName.charAt(0).toUpperCase() || 'A'}
                 </div>
-
                 {isOpen && (
                   <div className="min-w-0 flex-1">
-                    <div className="text-sm font-semibold truncate">
-                      {bot.botName}
-                    </div>
-                    <div className="text-xs text-stone-500 truncate">
+                    <div className="truncate text-sm font-semibold">{bot.botName}</div>
+                    <div className="truncate text-xs text-[#8A8A84]">
                       {bot.knowledgeBase.companyName || 'Без компанії'}
                     </div>
                   </div>
                 )}
               </div>
-
               {escalationCount > 0 && (
                 <span
-                  title="Потрібна реальна людина"
+                  title="Потрібна увага менеджера"
                   aria-label={`Потрібна реальна людина: ${escalationCount}`}
-                  className={`${
-                    isOpen
-                      ? 'relative flex items-center gap-1 px-1.5 py-1'
-                      : 'absolute top-0 right-0 flex items-center justify-center min-w-4 h-4 px-0.5'
-                  } rounded-full bg-amber-500/15 border border-amber-400/25 text-[10px] font-bold text-amber-200 shrink-0`}
+                  className="ml-2 flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[#FFF2E5] px-1 text-[10px] font-bold text-[#B45309]"
                 >
-                  {isOpen ? (
-                    <>
-                      <span className="relative flex w-2 h-2">
-                        <span className="absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75 animate-ping" />
-                        <span className="relative inline-flex w-2 h-2 rounded-full bg-amber-300" />
-                      </span>
-                      <span>{escalationCount}</span>
-                    </>
-                  ) : (
-                    <span>{escalationCount}</span>
-                  )}
+                  {escalationCount}
                 </span>
               )}
-
               {isOpen && bots.length > 1 && (
                 <button
-                  onClick={(e) => {
-                    e.stopPropagation();
+                  type="button"
+                  onClick={(event) => {
+                    event.stopPropagation();
                     onDeleteBot(bot.id);
                   }}
                   title="Видалити бота"
-                  className="opacity-0 group-hover:opacity-100 p-1.5 rounded-lg text-stone-400 hover:text-rose-400 hover:bg-rose-500/15 transition-all duration-200 cursor-pointer"
+                  aria-label={`Видалити ${bot.botName}`}
+                  className="ml-1 rounded-md p-1.5 text-[#8A8A84] opacity-0 transition-all hover:bg-rose-50 hover:text-rose-600 group-hover:opacity-100"
                 >
-                  <Trash2 className="w-4 h-4" />
+                  <Trash2 className="h-3.5 w-3.5" />
                 </button>
               )}
             </div>
@@ -164,11 +146,15 @@ export function Sidebar({
       </div>
 
       {isOpen && (
-        <div className="p-3.5 border-t border-white/10 bg-black/30 text-xs text-stone-400 flex items-center gap-2.5">
-          <div className="p-1.5 rounded-lg bg-[#7fa885]/15 text-[#98b89c] shrink-0">
-            <ShieldCheck className="w-4 h-4" />
+        <div className="border-t border-[#E4E4E0] p-3">
+          <div className="flex items-center gap-2 rounded-lg bg-white px-3 py-2.5 text-xs text-[#5C5C58]">
+            <Cloud className="h-4 w-4 text-[#2563EB]" />
+            <div>
+              <p className="font-semibold text-[#141413]">amiGo Cloud</p>
+              <p className="mt-0.5 font-mono text-[9px] text-[#8A8A84]">D1 + KV</p>
+            </div>
+            <span className="ml-auto h-1.5 w-1.5 rounded-full bg-emerald-500" />
           </div>
-          <span className="leading-snug">Локальне сховище браузера (без сервера)</span>
         </div>
       )}
     </aside>

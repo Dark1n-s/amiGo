@@ -41,6 +41,7 @@ export function LiveInboxModal({
   onClose,
   onConversationUpdate,
 }: LiveInboxModalProps) {
+  const [filter, setFilter] = useState<'all' | 'escalation' | 'contact'>('all');
   const [selectedId, setSelectedId] = useState<string | null>(
     conversations[0]?.id || null
   );
@@ -54,6 +55,11 @@ export function LiveInboxModal({
     conversations[0] ||
     null;
   const selectedVisitorContact = selectedConversation?.visitorContact;
+  const filteredConversations = conversations.filter((conversation) => {
+    if (filter === 'escalation') return conversation.status !== 'bot';
+    if (filter === 'contact') return Boolean(conversation.visitorContact);
+    return true;
+  });
 
   const handleCopyContact = async (
     conversationId: string,
@@ -114,28 +120,28 @@ export function LiveInboxModal({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-[60] bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-5"
+      className="fixed inset-0 z-[60] bg-black/40 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
     >
       <section
         role="dialog"
         aria-modal="true"
         aria-labelledby="live-inbox-title"
         onClick={(event) => event.stopPropagation()}
-        className="w-full max-w-6xl h-[min(90vh,760px)] glass-card rounded-3xl overflow-hidden flex flex-col animate-message-in"
+        className="inbox-modal w-full max-w-7xl h-[min(90vh,820px)] rounded-2xl border border-[#E4E4E0] bg-white shadow-2xl overflow-hidden flex flex-col animate-message-in"
       >
-        <header className="shrink-0 flex items-center justify-between gap-3 px-5 py-4 border-b border-white/10">
+        <header className="shrink-0 flex items-center justify-between gap-3 px-5 py-4 border-b border-[#E4E4E0]">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#dfc296]/15 text-[#dfc296] border border-[#dfc296]/25 flex items-center justify-center">
+            <div className="w-10 h-10 rounded-xl bg-[#EEF4FF] text-[#2563EB] border border-[#D8E3F8] flex items-center justify-center">
               <Headset className="w-5 h-5" />
             </div>
             <div>
               <h2
                 id="live-inbox-title"
-                className="text-base font-bold text-[#f7f4ee]"
+                className="text-base font-semibold text-[#141413]"
               >
                 Діалоги клієнтів
               </h2>
-              <p className="text-xs text-stone-400">
+              <p className="text-xs text-[#777772]">
                 Звернення з публічних чатів
               </p>
             </div>
@@ -144,7 +150,7 @@ export function LiveInboxModal({
             type="button"
             onClick={onClose}
             aria-label="Закрити діалоги"
-            className="p-2 rounded-lg text-stone-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+            className="p-2 rounded-lg text-[#777772] hover:text-[#141413] hover:bg-[#F0EFEA] transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -152,24 +158,45 @@ export function LiveInboxModal({
 
         {(error || actionError) && (
           <div className="shrink-0 px-5 pt-3">
-            <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-xs text-rose-200">
+            <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700">
               {actionError || error}
             </div>
           </div>
         )}
 
-        <div className="flex-1 min-h-0 grid grid-cols-1 grid-rows-[minmax(150px,35%)_minmax(0,1fr)] md:grid-rows-1 md:grid-cols-[320px_minmax(0,1fr)]">
-          <aside className="min-h-0 border-b md:border-b-0 md:border-r border-white/10 flex flex-col">
-            <div className="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-stone-500">
-              Усі діалоги ({conversations.length})
+        <div className="flex-1 min-h-0 grid grid-cols-1 grid-rows-[minmax(180px,34%)_minmax(0,1fr)] md:grid-rows-1 md:grid-cols-[250px_minmax(0,1fr)] xl:grid-cols-[260px_minmax(0,1fr)_240px]">
+          <aside className="min-h-0 border-b md:border-b-0 md:border-r border-[#E4E4E0] flex flex-col">
+            <div className="px-4 pb-2 pt-4 text-xs font-semibold text-[#141413]">
+              Вхідні звернення <span className="font-mono text-[#777772]">({filteredConversations.length})</span>
+            </div>
+            <div className="flex gap-1 px-3 pb-3">
+              {([
+                ['all', 'Усі'],
+                ['escalation', 'Ескалація'],
+                ['contact', 'З контактом'],
+              ] as const).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setFilter(key)}
+                  aria-pressed={filter === key}
+                  className={`rounded-full px-2 py-1 text-[10px] font-semibold transition-colors ${
+                    filter === key
+                      ? 'bg-[#18181B] text-white'
+                      : 'bg-[#F0EFEA] text-[#5C5C58] hover:text-[#141413]'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
             <div className="flex-1 min-h-0 overflow-y-auto px-2 pb-2 space-y-1">
-              {conversations.length === 0 ? (
-                <p className="px-3 py-6 text-sm text-stone-500 text-center">
+              {filteredConversations.length === 0 ? (
+                <p className="px-3 py-6 text-sm text-[#8A8A84] text-center">
                   Поки що діалогів немає
                 </p>
               ) : (
-                conversations.map((conversation) => {
+                filteredConversations.map((conversation) => {
                   const bot = bots.find(
                     (item) =>
                       (item.publishedId || item.id) === conversation.bot_id
@@ -182,8 +209,8 @@ export function LiveInboxModal({
                       key={conversation.id}
                       className={`rounded-xl border transition-colors ${
                         isSelected
-                          ? 'bg-[#dfc296]/10 border-[#dfc296]/25'
-                          : 'bg-transparent border-transparent hover:bg-white/[0.04]'
+                          ? 'bg-[#F5F8FF] border-[#D8E3F8]'
+                          : 'bg-transparent border-transparent hover:bg-[#F7F7F5]'
                       }`}
                     >
                       <button
@@ -196,33 +223,33 @@ export function LiveInboxModal({
                         className="w-full text-left p-3 rounded-xl cursor-pointer"
                       >
                         <div className="flex items-start justify-between gap-2">
-                          <span className="text-sm font-semibold text-[#f7f4ee] truncate">
+                          <span className="text-sm font-semibold text-[#141413] truncate">
                             {conversation.visitor_label || 'Клієнт'}
                           </span>
                           <span
                             className={`shrink-0 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
                               conversation.status === 'needs_human'
-                                ? 'bg-rose-500/15 text-rose-200 border-rose-400/25'
+                                ? 'bg-rose-50 text-rose-700 border-rose-200'
                                 : conversation.status === 'human_active'
-                                ? 'bg-[#7fa885]/15 text-[#b8d2bb] border-[#7fa885]/25'
-                                : 'bg-white/5 text-stone-400 border-white/10'
+                                ? 'bg-[#EEF4FF] text-[#2857A7] border-[#D8E3F8]'
+                                : 'bg-[#F0EFEA] text-[#777772] border-[#E4E4E0]'
                             }`}
                           >
                             {getStatusLabel(conversation.status)}
                           </span>
                         </div>
-                        <span className="block mt-1 text-[11px] text-stone-500 truncate">
+                        <span className="block mt-1 text-[11px] text-[#8A8A84] truncate">
                           {bot?.botName || conversation.bot_id}
                         </span>
                         {conversation.escalation_reason && (
-                          <span className="block mt-1.5 text-xs text-amber-200/80 line-clamp-2">
+                          <span className="block mt-1.5 text-xs text-[#8A5A10] line-clamp-2">
                             {conversation.escalation_reason}
                           </span>
                         )}
                       </button>
                       {visitorContact && (
                         <div className="flex items-center gap-1 px-3 pb-3">
-                          <span className="min-w-0 flex-1 truncate rounded-full border border-[#7fa885]/25 bg-[#7fa885]/10 px-2 py-1 text-[10px] text-[#b8d2bb]">
+                          <span className="min-w-0 flex-1 truncate rounded-full border border-[#D8E3F8] bg-[#EEF4FF] px-2 py-1 text-[10px] text-[#2857A7]">
                             {conversation.visitorContact}
                           </span>
                           <button
@@ -235,10 +262,10 @@ export function LiveInboxModal({
                             }
                             aria-label="Скопіювати контакт клієнта"
                             title="Скопіювати контакт"
-                            className="rounded-md p-1.5 text-stone-400 transition-colors hover:bg-white/10 hover:text-white"
+                            className="rounded-md p-1.5 text-[#777772] transition-colors hover:bg-[#F0EFEA] hover:text-[#141413]"
                           >
                             {copiedContactId === conversation.id ? (
-                              <Check className="h-3.5 w-3.5 text-[#98b89c]" />
+                              <Check className="h-3.5 w-3.5 text-[#2563EB]" />
                             ) : (
                               <Copy className="h-3.5 w-3.5" />
                             )}
@@ -252,15 +279,15 @@ export function LiveInboxModal({
             </div>
           </aside>
 
-          <div className="min-h-0 flex flex-col">
+          <div className="min-h-0 flex flex-col bg-white">
             {selectedConversation ? (
               <>
-                <div className="shrink-0 px-5 py-3 border-b border-white/10 flex items-center justify-between gap-3">
+                <div className="shrink-0 px-5 py-3 border-b border-[#E4E4E0] flex items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <h3 className="text-sm font-bold text-[#f7f4ee] truncate">
+                    <h3 className="text-sm font-semibold text-[#141413] truncate">
                       {selectedConversation.visitor_label || 'Клієнт'}
                     </h3>
-                    <p className="text-xs text-stone-500">
+                    <p className="text-xs text-[#777772]">
                       {getStatusLabel(selectedConversation.status)}
                       {selectedConversation.escalation_reason
                         ? ` · ${selectedConversation.escalation_reason}`
@@ -268,7 +295,7 @@ export function LiveInboxModal({
                     </p>
                     {selectedVisitorContact && (
                       <div className="mt-2 flex items-center gap-1.5">
-                        <span className="max-w-[220px] truncate rounded-full border border-[#7fa885]/25 bg-[#7fa885]/10 px-2.5 py-1 text-[10px] text-[#b8d2bb]">
+                        <span className="max-w-[220px] truncate rounded-full border border-[#D8E3F8] bg-[#EEF4FF] px-2.5 py-1 text-[10px] text-[#2857A7]">
                           Контакт: {selectedVisitorContact}
                         </span>
                         <button
@@ -281,10 +308,10 @@ export function LiveInboxModal({
                           }
                           aria-label="Скопіювати контакт клієнта"
                           title="Скопіювати контакт"
-                          className="rounded-md p-1.5 text-stone-400 transition-colors hover:bg-white/10 hover:text-white"
+                          className="rounded-md p-1.5 text-[#777772] transition-colors hover:bg-[#F0EFEA] hover:text-[#141413]"
                         >
                           {copiedContactId === selectedConversation.id ? (
-                            <Check className="h-3.5 w-3.5 text-[#98b89c]" />
+                            <Check className="h-3.5 w-3.5 text-[#2563EB]" />
                           ) : (
                             <Copy className="h-3.5 w-3.5" />
                           )}
@@ -296,13 +323,13 @@ export function LiveInboxModal({
                     type="button"
                     onClick={handleRelease}
                     disabled={isSubmitting || selectedConversation.status === 'bot'}
-                    className="shrink-0 px-3 py-2 rounded-lg text-xs font-semibold text-stone-200 bg-white/8 hover:bg-white/15 border border-white/10 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                    className="shrink-0 px-3 py-2 rounded-lg text-xs font-semibold text-[#5C5C58] bg-white hover:bg-[#F7F7F5] border border-[#E4E4E0] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     Повернути боту
                   </button>
                 </div>
 
-                <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-3">
+                <div className="flex-1 min-h-0 overflow-y-auto bg-[#FBFBF9] p-4 sm:p-5 space-y-3">
                   {selectedConversation.messages.map((message) => (
                     <div
                       key={message.id}
@@ -313,20 +340,20 @@ export function LiveInboxModal({
                       <div
                         className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 border ${
                           message.role === 'user'
-                            ? 'bg-[#dfc296]/10 border-[#dfc296]/25 text-stone-100'
+                            ? 'user-bubble-animated-border bg-[#18181B] border-[#18181B] text-white'
                             : message.role === 'manager'
-                            ? 'bg-[#7fa885]/10 border-[#7fa885]/30 text-stone-100'
-                            : 'bg-white/[0.04] border-white/10 text-stone-300'
+                            ? 'bg-[#EEF4FF] border-[#D8E3F8] text-[#141413]'
+                            : 'bg-white border-[#E4E4E0] text-[#141413]'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-4 mb-1 text-[10px]">
                           <span
                             className={
                               message.role === 'manager'
-                                ? 'font-semibold text-[#98b89c]'
+                                ? 'font-semibold text-[#2563EB]'
                                 : message.role === 'user'
-                                ? 'font-semibold text-[#dfc296]'
-                                : 'font-semibold text-stone-400'
+                                ? 'font-semibold text-white/70'
+                                : 'font-semibold text-[#777772]'
                             }
                           >
                             {renderMessageLabel(message)}
@@ -334,12 +361,12 @@ export function LiveInboxModal({
                           {message.role === 'assistant' && message.isFallback && (
                             <span
                               title={message.fallbackReason}
-                              className="rounded-full border border-amber-300/20 bg-amber-300/[0.08] px-1.5 py-0.5 text-[9px] font-medium text-amber-200/80"
+                              className="rounded-full border border-[#F2D8A7] bg-[#FFF8E8] px-1.5 py-0.5 text-[9px] font-medium text-[#8A5A10]"
                             >
                               Fallback: Gemini
                             </span>
                           )}
-                          <span className="text-stone-500">
+                          <span className={message.role === 'user' ? 'text-white/60' : 'text-[#8A8A84]'}>
                             {getTimestamp(message.timestamp)}
                           </span>
                         </div>
@@ -353,7 +380,7 @@ export function LiveInboxModal({
 
                 <form
                   onSubmit={handleReply}
-                  className="shrink-0 p-3 sm:p-4 border-t border-white/10 flex items-center gap-2"
+                  className="shrink-0 p-3 sm:p-4 border-t border-[#E4E4E0] bg-white flex items-center gap-2"
                 >
                   <input
                     type="text"
@@ -361,24 +388,97 @@ export function LiveInboxModal({
                     onChange={(event) => setReply(event.target.value)}
                     disabled={isSubmitting}
                     placeholder="Напишіть відповідь клієнту..."
-                    className="flex-1 min-w-0 bg-[#0e0d0c] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-[#f7f4ee] placeholder:text-stone-500 focus:outline-none focus:border-[#7fa885]/40"
+                    className="flex-1 min-w-0 bg-white border border-[#E4E4E0] rounded-xl px-3.5 py-2.5 text-sm text-[#141413] placeholder:text-[#8A8A84] focus:outline-none focus:border-[#2563EB]"
                   />
                   <button
                     type="submit"
                     disabled={!reply.trim() || isSubmitting}
                     aria-label="Надіслати відповідь"
-                    className="p-2.5 rounded-xl bg-[#7fa885] hover:bg-[#91b497] text-[#111713] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                    className="p-2.5 rounded-xl bg-[#18181B] hover:bg-[#27272A] text-white disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
                   >
                     <Send className="w-4 h-4" />
                   </button>
                 </form>
               </>
             ) : (
-              <div className="flex-1 flex items-center justify-center p-6 text-sm text-stone-500">
+              <div className="flex-1 flex items-center justify-center p-6 text-sm text-[#8A8A84]">
                 Оберіть діалог, щоб переглянути листування
               </div>
             )}
           </div>
+          <aside className="hidden min-h-0 flex-col gap-3 border-l border-[#E4E4E0] bg-[#FBFBF9] p-4 xl:flex">
+            {selectedConversation ? (
+              <>
+                <div className="rounded-xl border border-[#E4E4E0] bg-white p-4">
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-[#8A8A84]">Картка клієнта</p>
+                  <h3 className="mt-2 text-sm font-semibold text-[#141413]">
+                    {selectedConversation.visitor_label || 'Клієнт'}
+                  </h3>
+                  <div className="mt-4 border-t border-[#E4E4E0] pt-3">
+                    <p className="text-[10px] text-[#8A8A84]">Контакт</p>
+                    {selectedVisitorContact ? (
+                      <div className="mt-1 flex items-center gap-1">
+                        <span className="min-w-0 flex-1 truncate text-xs font-medium text-[#141413]">{selectedVisitorContact}</span>
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyContact(selectedConversation.id, selectedVisitorContact)}
+                          aria-label="Скопіювати контакт клієнта"
+                          title="Скопіювати контакт"
+                          className="rounded-md p-1.5 text-[#777772] hover:bg-[#F0EFEA] hover:text-[#2563EB]"
+                        >
+                          {copiedContactId === selectedConversation.id ? (
+                            <Check className="h-3.5 w-3.5 text-[#2563EB]" />
+                          ) : (
+                            <Copy className="h-3.5 w-3.5" />
+                          )}
+                        </button>
+                      </div>
+                    ) : (
+                      <p className="mt-1 text-xs text-[#8A8A84]">Контакт не залишено</p>
+                    )}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-[#E4E4E0] bg-white p-4">
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-[#8A8A84]">Статус розмови</p>
+                  <span className={`mt-2 inline-flex rounded-full px-2.5 py-1 text-[10px] font-semibold ${
+                    selectedConversation.status === 'needs_human'
+                      ? 'bg-[#FFF2E5] text-[#B45309]'
+                      : selectedConversation.status === 'human_active'
+                      ? 'bg-[#EEF4FF] text-[#2857A7]'
+                      : 'bg-[#F0EFEA] text-[#5C5C58]'
+                  }`}>
+                    {getStatusLabel(selectedConversation.status)}
+                  </span>
+                  {selectedConversation.escalation_reason && (
+                    <p className="mt-3 text-xs leading-5 text-[#5C5C58]">{selectedConversation.escalation_reason}</p>
+                  )}
+                </div>
+                <div className="rounded-xl border border-[#E4E4E0] bg-white p-4">
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-[#8A8A84]">Дані розмови</p>
+                  <dl className="mt-3 space-y-2 text-xs">
+                    <div className="flex justify-between gap-2">
+                      <dt className="text-[#8A8A84]">Бот</dt>
+                      <dd className="truncate text-right font-medium text-[#141413]">
+                        {bots.find((bot) => (bot.publishedId || bot.id) === selectedConversation.bot_id)?.botName || selectedConversation.bot_id}
+                      </dd>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <dt className="text-[#8A8A84]">Повідомлень</dt>
+                      <dd className="font-mono text-[#141413]">{selectedConversation.messages.length}</dd>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <dt className="text-[#8A8A84]">Оновлено</dt>
+                      <dd className="font-mono text-[#141413]">
+                        {new Date(selectedConversation.updated_at).toLocaleDateString('uk-UA')}
+                      </dd>
+                    </div>
+                  </dl>
+                </div>
+              </>
+            ) : (
+              <p className="m-auto text-center text-xs leading-5 text-[#8A8A84]">Оберіть діалог, щоб побачити деталі клієнта.</p>
+            )}
+          </aside>
         </div>
       </section>
     </div>

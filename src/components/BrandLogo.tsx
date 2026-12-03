@@ -1,22 +1,29 @@
-import logoImg from '../logo.png';
+import logoUrl from '../logo.png';
 
 interface BrandLogoProps {
-  size?: 'md' | 'lg' | 'hero';
+  size?: 'xs' | 'sm' | 'md' | 'lg';
   className?: string;
+  decorative?: boolean;
 }
 
 const SIZE_CLASSES: Record<NonNullable<BrandLogoProps['size']>, string> = {
-  md: 'w-12 h-12',
-  lg: 'w-24 h-24 sm:w-28 sm:h-28',
-  hero: 'w-32 h-32 sm:w-40 sm:h-40',
+  xs: 'h-7 w-7',
+  sm: 'h-9 w-9',
+  md: 'h-12 w-12',
+  lg: 'h-20 w-20',
 };
 
-export function BrandLogo({ size = 'hero', className = '' }: BrandLogoProps) {
+export function BrandLogo({
+  size = 'md',
+  className = '',
+  decorative = false,
+}: BrandLogoProps) {
   return (
     <img
-      src={logoImg}
-      alt="amiGo"
-      className={`${SIZE_CLASSES[size]} object-contain select-none drop-shadow-[0_14px_30px_rgba(216,185,138,0.22)] ${className}`}
+      src={logoUrl}
+      alt={decorative ? '' : 'amiGo'}
+      aria-hidden={decorative || undefined}
+      className={`${SIZE_CLASSES[size]} shrink-0 object-contain select-none ${className}`}
     />
   );
 }

@@ -2,20 +2,20 @@ import { useState, useEffect, useMemo } from 'react';
 import {
   Building2,
   Clock,
-  MessageCircle,
   Sparkles,
   AlertCircle,
   Loader2,
 } from 'lucide-react';
 import type { ChatMessage, PublicBotProfile } from '../types/bot';
+import brandLogoUrl from '../logo.png';
 import {
   fetchPublicBotProfile,
   fetchPublicConversation,
   savePublicVisitorContact,
 } from '../services/geminiApi';
 import { isEmbedMode } from '../utils/shareLink';
+import { getContrastTextColor } from '../utils/color';
 import { ChatArea } from './ChatArea';
-import { AppBackground } from './AppBackground';
 import type {
   ConversationMessage,
   ConversationStatus,
@@ -80,6 +80,7 @@ export function PublicChatPage({
   const visitorSessionId = useMemo(() => getVisitorSessionId(botId), [botId]);
   const embed = isEmbedMode();
   const accentColor = profile?.widgetConfig?.accentColor || '#dfc296';
+  const accentTextColor = getContrastTextColor(accentColor);
   const logoUrl = profile?.widgetConfig?.logoUrl?.trim() || '';
 
   useEffect(() => {
@@ -203,9 +204,8 @@ export function PublicChatPage({
 
   if (isLoading) {
     return (
-      <div className="relative h-screen bg-[#090908] text-[#f3efe6] flex items-center justify-center">
-        <AppBackground variant="studio" />
-        <div className="relative z-10 flex items-center gap-3 text-sm text-[#dfc296]">
+      <div className="public-chat flex h-screen items-center justify-center bg-[#F7F7F5] text-[#141413]">
+        <div className="flex items-center gap-3 text-sm text-[#2563EB]">
           <Loader2 className="w-5 h-5 animate-spin" />
           <span>Підключення консультанта...</span>
         </div>
@@ -215,23 +215,22 @@ export function PublicChatPage({
 
   if (loadError || !profile) {
     return (
-      <div className="relative h-screen bg-[#090908] text-[#f3efe6] flex items-center justify-center p-5">
-        <AppBackground variant="studio" />
-        <div className="relative z-10 max-w-md w-full glass-card rounded-3xl p-6 text-center space-y-4">
+      <div className="public-chat flex h-screen items-center justify-center bg-[#F7F7F5] p-5 text-[#141413]">
+        <div className="daylight-panel w-full max-w-md space-y-4 p-6 text-center">
           <div className="w-11 h-11 rounded-2xl bg-rose-500/15 text-rose-400 border border-rose-400/25 flex items-center justify-center mx-auto">
             <AlertCircle className="w-5 h-5" />
           </div>
-          <h1 className="text-base font-bold text-[#f7f4ee]">
+          <h1 className="text-base font-bold text-[#141413]">
             Портал недоступний
           </h1>
-          <p className="text-xs text-stone-400 leading-relaxed">
+          <p className="text-xs leading-relaxed text-[#5C5C58]">
             {loadError || 'Посилання недійсне або консультанта було видалено.'}
           </p>
           {!embed && (
             <button
               type="button"
               onClick={onSwitchToStudio}
-              className="w-full py-2.5 rounded-xl bg-gradient-to-r from-[#ebd4b0] to-[#c7a36e] text-[#12110f] font-bold text-xs cursor-pointer"
+              className="w-full cursor-pointer rounded-lg bg-[#18181B] py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#27272A]"
             >
               Перейти на головну amiGo
             </button>
@@ -242,19 +241,17 @@ export function PublicChatPage({
   }
 
   return (
-    <div className="relative h-screen bg-[#090908] text-[#f3efe6] flex flex-col overflow-hidden selection:bg-[#dfc296]/30 selection:text-[#f7f4ee]">
-      <AppBackground variant="studio" />
-
+    <div className="public-chat flex h-screen flex-col overflow-hidden bg-[#F7F7F5] text-[#141413]">
       <header
-        className={`relative z-10 border-b border-white/10 bg-[#0d0c0b]/90 backdrop-blur-xl ${
+        className={`shrink-0 border-b border-[#E4E4E0] bg-white ${
           embed ? 'px-4 py-3' : 'px-6 py-3.5'
-        } shrink-0`}
+        }`}
         style={{ borderBottomColor: `${accentColor}40` }}
       >
         <div className="max-w-4xl mx-auto flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             <div
-              className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-white/[0.04]"
+              className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-[#F7F7F5]"
               style={{ borderColor: `${accentColor}66`, color: accentColor }}
             >
               {logoUrl && failedLogoUrl !== logoUrl ? (
@@ -265,12 +262,16 @@ export function PublicChatPage({
                   onError={() => setFailedLogoUrl(logoUrl)}
                 />
               ) : (
-                <MessageCircle className="h-5 w-5" />
+                <img
+                  src={brandLogoUrl}
+                  alt="amiGo"
+                  className="h-full w-full object-contain p-1"
+                />
               )}
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h1 className="text-sm sm:text-base font-bold text-[#f7f4ee] truncate">
+                <h1 className="truncate text-sm font-semibold text-[#141413] sm:text-base">
                   {profile.companyName || profile.botName}
                 </h1>
                 <span
@@ -285,7 +286,7 @@ export function PublicChatPage({
                 </span>
               </div>
               {!embed && (
-                <div className="mt-0.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-stone-400">
+                <div className="mt-0.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#777772]">
                   {profile.industry && (
                     <span className="flex items-center gap-1 truncate">
                       <Building2
@@ -310,7 +311,7 @@ export function PublicChatPage({
             <button
               type="button"
               onClick={onSwitchToStudio}
-              className="flex items-center gap-1.5 text-xs font-medium px-3 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.1] text-stone-300 hover:text-white border border-white/10 transition-all shrink-0 cursor-pointer"
+              className="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-[#E4E4E0] bg-white px-3 py-2 text-xs font-medium text-[#5C5C58] transition-all hover:bg-[#F7F7F5] hover:text-[#141413]"
             >
               <Sparkles className="w-3.5 h-3.5 text-[#dfc296]" />
               <span className="hidden sm:inline">Створено в amiGo</span>
@@ -333,15 +334,16 @@ export function PublicChatPage({
           onChatStatusChange={setChatStatus}
           statusError={conversationError}
           accentColor={accentColor}
+          accentTextColor={accentTextColor}
           footerContent={
             chatStatus === 'needs_human' || chatStatus === 'human_active' ? (
               <div
                 className={`${
                   embed ? 'mx-3.5 mb-2' : 'mx-6 mb-2'
-                } rounded-xl border border-[#7fa885]/25 bg-[#7fa885]/[0.08] p-3`}
+                } rounded-xl border border-[#D8E3F8] bg-[#F5F8FF] p-3`}
               >
                 {visitorContact ? (
-                  <p className="text-xs text-[#b8d2bb]">
+                  <p className="text-xs text-[#2857A7]">
                     Контакт передано менеджеру:{' '}
                     <span className="font-semibold">{visitorContact}</span>
                   </p>
@@ -349,7 +351,7 @@ export function PublicChatPage({
                   <form onSubmit={handleSaveContact} className="space-y-2">
                     <label
                       htmlFor="visitor-contact"
-                      className="block text-xs leading-relaxed text-stone-300"
+                      className="block text-xs leading-relaxed text-[#5C5C58]"
                     >
                       Залиште контакт, щоб менеджер міг зв’язатися з вами, якщо
                       ви закриєте сторінку
@@ -363,12 +365,12 @@ export function PublicChatPage({
                         maxLength={120}
                         disabled={isSavingContact}
                         placeholder="Телефон, @telegram або email"
-                        className="min-w-0 flex-1 rounded-lg border border-white/10 bg-[#0e0d0c] px-3 py-2 text-xs text-[#f7f4ee] placeholder:text-stone-500 focus:border-[#7fa885]/50 focus:outline-none disabled:opacity-50"
+                        className="min-w-0 flex-1 rounded-lg border border-[#E4E4E0] bg-white px-3 py-2 text-xs text-[#141413] placeholder:text-[#8A8A84] focus:border-[#2563EB] focus:outline-none disabled:opacity-50"
                       />
                       <button
                         type="submit"
                         disabled={!contactInput.trim() || isSavingContact}
-                        className="shrink-0 rounded-lg bg-[#7fa885] px-3 py-2 text-xs font-semibold text-[#111713] transition-colors hover:bg-[#91b497] disabled:cursor-not-allowed disabled:opacity-40"
+                        className="shrink-0 rounded-lg bg-[#18181B] px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#27272A] disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         {isSavingContact ? 'Надсилання...' : 'Надіслати'}
                       </button>

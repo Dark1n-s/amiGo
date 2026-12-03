@@ -1,4 +1,5 @@
 import { useState, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Bot,
   Building2,
@@ -47,6 +48,10 @@ interface BotEditorProps {
 
 export function BotEditor({ bot, onUpdateBot }: BotEditorProps) {
   const [copied, setCopied] = useState(false);
+  const [sectionFilter, setSectionFilter] = useState<
+    'all' | 'persona' | 'knowledge' | 'branding' | 'telegram-json'
+  >('all');
+  const [previewChatOpen, setPreviewChatOpen] = useState(true);
   const [importError, setImportError] = useState<string | null>(null);
   const [failedPreviewLogo, setFailedPreviewLogo] = useState<string | null>(
     null
@@ -84,6 +89,8 @@ export function BotEditor({ bot, onUpdateBot }: BotEditorProps) {
         )}`
       : '';
   const isTelegramConnected = Boolean(bot.telegramChatId?.trim());
+  const showSection = (section: NonNullable<typeof sectionFilter>) =>
+    sectionFilter === 'all' || sectionFilter === section;
 
   const updateKb = <K extends keyof BotConfig['knowledgeBase']>(
     field: K,
@@ -309,10 +316,10 @@ export function BotEditor({ bot, onUpdateBot }: BotEditorProps) {
   };
 
   const inputClass =
-    'w-full bg-[#0e0d0c] border border-white/10 rounded-xl px-3.5 py-2 text-sm text-[#f7f4ee] placeholder-stone-500 focus:outline-none focus:border-[#dfc296]/60 focus:ring-2 focus:ring-[#dfc296]/20 transition-all';
+    'studio-field w-full rounded-xl px-3.5 py-2 text-sm placeholder:text-[#8A8A84] transition-all';
 
   return (
-    <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 items-start animate-message-in">
+    <div className="studio-editor mx-auto grid max-w-7xl grid-cols-1 items-start gap-6 animate-message-in lg:grid-cols-12">
       <div className="lg:col-span-7 space-y-6">
         <div className="space-y-3">
           <button
@@ -321,7 +328,7 @@ export function BotEditor({ bot, onUpdateBot }: BotEditorProps) {
               setAiImportError(null);
               setIsAiImportOpen(true);
             }}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#dfc296]/35 bg-gradient-to-r from-[#dfc296]/20 to-[#c7a36e]/10 px-4 py-3 text-sm font-semibold text-[#f3d9b2] shadow-lg shadow-black/10 transition-all hover:border-[#dfc296]/60 hover:from-[#dfc296]/30 hover:to-[#c7a36e]/20 cursor-pointer"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#D8E3F8] bg-[#EEF4FF] px-4 py-3 text-sm font-semibold text-[#2563EB] transition-all hover:border-[#B9CCF6] hover:bg-[#E6EEFF] cursor-pointer"
           >
             <Sparkles className="h-4 w-4" />
             AI-імпорт з тексту / прайсу
@@ -335,17 +342,40 @@ export function BotEditor({ bot, onUpdateBot }: BotEditorProps) {
               Базу знань успішно згенеровано та імпортовано.
             </div>
           )}
+          <div className="flex flex-wrap gap-1.5 rounded-xl border border-[#E4E4E0] bg-white p-1.5">
+            {([
+              ['all', 'Усі секції'],
+              ['persona', '1. Персона та AI'],
+              ['knowledge', '2. База знань'],
+              ['branding', '3. Брендинг'],
+              ['telegram-json', '4. Telegram та JSON'],
+            ] as const).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setSectionFilter(key)}
+                aria-pressed={sectionFilter === key}
+                className={`rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
+                  sectionFilter === key
+                    ? 'bg-[#18181B] text-white'
+                    : 'text-[#5C5C58] hover:bg-[#F0EFEA] hover:text-[#141413]'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
 
-        <div className="rounded-2xl p-4 bg-amber-500/10 border border-amber-400/25 flex items-start gap-3.5">
-          <div className="p-2 rounded-xl bg-amber-500/15 text-amber-300 shrink-0 mt-0.5">
+        <div className={`rounded-2xl border border-[#F2D8A7] bg-[#FFF8E8] p-4 flex items-start gap-3.5 ${sectionFilter !== 'all' ? 'hidden' : ''}`}>
+          <div className="mt-0.5 shrink-0 rounded-xl bg-[#FFF0D0] p-2 text-[#B45309]">
             <AlertTriangle className="w-4 h-4" />
           </div>
           <div className="space-y-1 text-xs leading-relaxed">
-            <div className="font-bold text-amber-200">
+            <div className="font-bold text-[#8A5A10]">
               Увага: не вписуйте конфіденційні дані
             </div>
-            <p className="text-stone-300">
+            <p className="text-[#5C5C58]">
               Уся інформація з полів нижче використовується для відповідей у
               публічному клієнтському чаті. Не додавайте сюди паролі, токени
               доступу, закриту фінансову звітність або персональні дані клієнтів.
@@ -353,6 +383,7 @@ export function BotEditor({ bot, onUpdateBot }: BotEditorProps) {
           </div>
         </div>
 
+        {showSection('persona') && (
         <section className="glass-card rounded-2xl p-5 space-y-4">
           <div className="flex items-center gap-2.5 text-[#f7f4ee] font-semibold">
             <div className="p-2 rounded-xl bg-[#dfc296]/15 text-[#dfc296] border border-[#dfc296]/25">
@@ -393,10 +424,11 @@ export function BotEditor({ bot, onUpdateBot }: BotEditorProps) {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-stone-300 mb-1.5">
+              <label htmlFor="bot-tone" className="block text-xs font-medium text-stone-300 mb-1.5">
                 Стиль спілкування
               </label>
               <select
+                id="bot-tone"
                 value={bot.tone}
                 onChange={(e) =>
                   onUpdateBot({
@@ -413,10 +445,11 @@ export function BotEditor({ bot, onUpdateBot }: BotEditorProps) {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-stone-300 mb-1.5">
+              <label htmlFor="bot-model" className="block text-xs font-medium text-stone-300 mb-1.5">
                 AI-двигун amiGo
               </label>
               <select
+                id="bot-model"
                 value={bot.model}
                 onChange={(event) =>
                   onUpdateBot({ ...bot, model: event.target.value })
@@ -450,7 +483,9 @@ export function BotEditor({ bot, onUpdateBot }: BotEditorProps) {
             />
           </div>
         </section>
+        )}
 
+        {showSection('branding') && (
         <section className="glass-card rounded-2xl p-5 space-y-4">
           <div className="flex items-center gap-2.5 text-[#f7f4ee] font-semibold">
             <div className="p-2 rounded-xl bg-[#dfc296]/15 text-[#dfc296] border border-[#dfc296]/25">
@@ -565,7 +600,9 @@ export function BotEditor({ bot, onUpdateBot }: BotEditorProps) {
             />
           </div>
         </section>
+        )}
 
+        {showSection('telegram-json') && (
         <section className="glass-card rounded-2xl p-5 space-y-4">
           <div className="flex items-center gap-2.5 text-[#f7f4ee] font-semibold">
             <div className="p-2 rounded-xl bg-[#229ED9]/15 text-[#229ED9] border border-[#229ED9]/25">
@@ -624,7 +661,10 @@ export function BotEditor({ bot, onUpdateBot }: BotEditorProps) {
             </p>
           </div>
         </section>
+        )}
 
+        {showSection('knowledge') && (
+        <>
         <section className="glass-card rounded-2xl p-5 space-y-4">
           <div className="flex items-center gap-2.5 text-[#f7f4ee] font-semibold">
             <div className="p-2 rounded-xl bg-[#7fa885]/15 text-[#98b89c] border border-[#7fa885]/25">
@@ -843,41 +883,48 @@ export function BotEditor({ bot, onUpdateBot }: BotEditorProps) {
             className={inputClass}
           />
         </section>
+        </>
+        )}
       </div>
 
       <div className="lg:col-span-5 lg:sticky lg:top-0 glass-card border-[#dfc296]/20 rounded-2xl overflow-hidden flex flex-col">
         <section className="space-y-3 border-b border-white/10 p-4">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-sm font-semibold text-[#f7f4ee]">
-              Live Preview
+              Віджет на сайті
             </h2>
-            <span className="text-[10px] uppercase tracking-wider text-stone-500">
-              Оновлюється під час редагування
-            </span>
+            <button
+              type="button"
+              onClick={() => setPreviewChatOpen((open) => !open)}
+              aria-pressed={previewChatOpen}
+              className="rounded-full border border-[#E4E4E0] bg-white px-2.5 py-1 text-[10px] font-semibold text-[#5C5C58] transition-colors hover:bg-[#F0EFEA]"
+            >
+              {previewChatOpen ? 'Згорнути чат' : 'Відкрити чат'}
+            </button>
           </div>
-          <div className="relative h-64 overflow-hidden rounded-xl border border-stone-300 bg-gradient-to-br from-[#faf8f3] via-[#ede9df] to-[#ddd7ca] p-4">
+          <div className="relative h-72 overflow-hidden rounded-xl border border-[#E4E4E0] bg-[#F0EFEA] p-4">
             <div className="flex items-center justify-between">
-              <span className="h-2 w-20 rounded-full bg-stone-400/60" />
+              <span className="h-2 w-20 rounded-full bg-[#BEBEB8]" />
               <span className="flex gap-1">
-                <span className="h-1.5 w-1.5 rounded-full bg-stone-400/60" />
-                <span className="h-1.5 w-1.5 rounded-full bg-stone-400/60" />
-                <span className="h-1.5 w-1.5 rounded-full bg-stone-400/60" />
+                <span className="h-1.5 w-1.5 rounded-full bg-[#BEBEB8]" />
+                <span className="h-1.5 w-1.5 rounded-full bg-[#BEBEB8]" />
+                <span className="h-1.5 w-1.5 rounded-full bg-[#BEBEB8]" />
               </span>
             </div>
             <div className="mt-7 space-y-2">
-              <span className="block h-3 w-2/3 rounded-full bg-stone-400/40" />
-              <span className="block h-2 w-1/2 rounded-full bg-stone-400/30" />
+              <span className="block h-3 w-2/3 rounded-full bg-[#CFCFC9]" />
+              <span className="block h-2 w-1/2 rounded-full bg-[#D8D8D2]" />
               <div className="mt-4 grid grid-cols-3 gap-2">
-                <span className="h-14 rounded-lg bg-white/70 shadow-sm" />
-                <span className="h-14 rounded-lg bg-white/60 shadow-sm" />
-                <span className="h-14 rounded-lg bg-white/50 shadow-sm" />
+                <span className="h-14 rounded-lg bg-white shadow-sm" />
+                <span className="h-14 rounded-lg bg-white shadow-sm" />
+                <span className="h-14 rounded-lg bg-white shadow-sm" />
               </div>
             </div>
 
-            <div
+            {previewChatOpen && <div
               className={`absolute bottom-[76px] ${
                 widgetConfig.position === 'bottom-left' ? 'left-3' : 'right-3'
-              } w-56 max-w-[75%] overflow-hidden rounded-xl border border-black/10 bg-[#141311] shadow-xl`}
+              } w-56 max-w-[75%] overflow-hidden rounded-xl border border-[#E4E4E0] bg-white shadow-xl`}
             >
               <div
                 className="flex items-center gap-2 px-3 py-2"
@@ -902,10 +949,10 @@ export function BotEditor({ bot, onUpdateBot }: BotEditorProps) {
                   {bot.knowledgeBase.companyName || bot.botName}
                 </span>
               </div>
-              <div className="px-3 py-2 text-[10px] text-stone-200">
+              <div className="px-3 py-2 text-[10px] text-[#5C5C58]">
                 Вітаю! Чим можу допомогти?
               </div>
-            </div>
+            </div>}
 
             <div
               className={`absolute bottom-3 ${
@@ -916,8 +963,11 @@ export function BotEditor({ bot, onUpdateBot }: BotEditorProps) {
                   : 'flex-row-reverse'
               }`}
             >
-              <span
+              <button
+                type="button"
                 className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full shadow-lg"
+                onClick={() => setPreviewChatOpen((open) => !open)}
+                aria-label={previewChatOpen ? 'Згорнути чат віджета' : 'Відкрити чат віджета'}
                 style={{
                   backgroundColor: widgetConfig.accentColor,
                   color: getContrastTextColor(widgetConfig.accentColor),
@@ -933,10 +983,10 @@ export function BotEditor({ bot, onUpdateBot }: BotEditorProps) {
                 ) : (
                   <MessageCircle className="h-5 w-5" />
                 )}
-              </span>
-              {widgetConfig.launcherGreeting && (
+              </button>
+              {widgetConfig.launcherGreeting && !previewChatOpen && (
                 <span
-                  className="max-w-[170px] rounded-xl border bg-white px-3 py-2 text-[10px] leading-snug text-stone-700 shadow-lg"
+                  className="max-w-[170px] rounded-xl border bg-white px-3 py-2 text-[10px] leading-snug text-[#5C5C58] shadow-lg"
                   style={{ borderColor: `${widgetConfig.accentColor}66` }}
                 >
                   {widgetConfig.launcherGreeting}
@@ -946,6 +996,8 @@ export function BotEditor({ bot, onUpdateBot }: BotEditorProps) {
           </div>
         </section>
 
+        {(sectionFilter === 'all' || sectionFilter === 'telegram-json') && (
+        <>
         <div className="px-4 py-3.5 border-b border-white/10 flex items-center justify-between gap-2 bg-gradient-to-r from-[#dfc296]/10 via-white/[0.02] to-transparent">
           <div className="flex items-center gap-2 text-sm font-semibold text-[#f7f4ee]">
             <FileJson className="w-4 h-4 text-[#dfc296]" />
@@ -1006,11 +1058,14 @@ export function BotEditor({ bot, onUpdateBot }: BotEditorProps) {
         <pre className="p-4 text-xs font-mono text-[#a3c4a8] bg-[#0e0d0c] overflow-x-auto max-h-[75vh] overflow-y-auto leading-relaxed">
           {formattedJson}
         </pre>
+        </>
+        )}
       </div>
 
-      {isAiImportOpen && (
+      {isAiImportOpen &&
+        createPortal(
         <div
-          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm"
           onClick={() => setIsAiImportOpen(false)}
         >
           <section
@@ -1018,7 +1073,7 @@ export function BotEditor({ bot, onUpdateBot }: BotEditorProps) {
             aria-modal="true"
             aria-labelledby="ai-kb-import-title"
             onClick={(event) => event.stopPropagation()}
-            className="glass-card w-full max-w-2xl space-y-5 rounded-3xl border border-[#dfc296]/20 p-5 shadow-2xl sm:p-7"
+            className="daylight-modal w-full max-h-[90vh] max-w-xl space-y-5 overflow-y-auto rounded-2xl border border-[#E4E4E0] bg-white p-5 shadow-2xl sm:p-7"
           >
             <div className="flex items-start justify-between gap-4">
               <div className="flex items-start gap-3">
@@ -1093,7 +1148,7 @@ export function BotEditor({ bot, onUpdateBot }: BotEditorProps) {
                 <button
                   type="submit"
                   disabled={!aiImportText.trim() || isGeneratingKnowledgeBase}
-                  className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#ebd4b0] to-[#c7a36e] px-4 py-2.5 text-xs font-bold text-[#12110f] transition-all hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex items-center gap-2 rounded-lg bg-[#18181B] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#27272A] disabled:cursor-not-allowed disabled:bg-[#E4E4E0] disabled:text-[#8A8A84]"
                 >
                   {isGeneratingKnowledgeBase ? (
                     <>
@@ -1110,7 +1165,8 @@ export function BotEditor({ bot, onUpdateBot }: BotEditorProps) {
               </div>
             </form>
           </section>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
