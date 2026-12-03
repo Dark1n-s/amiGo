@@ -8,14 +8,11 @@ interface KVNamespaceLike {
 interface Env {
   BOTS_KV?: KVNamespaceLike;
   DB?: D1DatabaseLike;
-  XAI_API_KEY?: string;
-  XAI_API_KEYS?: string;
-  GROK_API_KEY?: string;
-  GROK_API_KEYS?: string;
+  GROQ_API_KEY?: string;
+  GROQ_API_KEYS?: string;
   GEMINI_API_KEY?: string;
   GEMINI_API_KEYS?: string;
-  [key: `XAI_API_KEY_${number}`]: string | undefined;
-  [key: `GROK_API_KEY_${number}`]: string | undefined;
+  [key: `GROQ_API_KEY_${number}`]: string | undefined;
   [key: `GEMINI_API_KEY_${number}`]: string | undefined;
   TELEGRAM_BOT_TOKEN?: string;
 }
@@ -32,7 +29,7 @@ interface ConversationMessage {
   role: 'user' | 'assistant' | 'manager';
   text: string;
   timestamp: number;
-  provider?: 'grok' | 'gemini';
+  provider?: 'groq' | 'gemini';
   isFallback?: boolean;
   fallbackReason?: string;
 }
@@ -80,14 +77,11 @@ interface GeminiModelEntry {
   supportedGenerationMethods?: string[];
 }
 
-function getGrokKeys(env: Env): string[] {
+function getGroqKeys(env: Env): string[] {
   const sources = [
-    env.XAI_API_KEYS,
-    env.XAI_API_KEY,
-    env.GROK_API_KEYS,
-    env.GROK_API_KEY,
-    ...Array.from({ length: 5 }, (_, index) => env[`XAI_API_KEY_${index + 1}`]),
-    ...Array.from({ length: 5 }, (_, index) => env[`GROK_API_KEY_${index + 1}`]),
+    env.GROQ_API_KEYS,
+    env.GROQ_API_KEY,
+    ...Array.from({ length: 5 }, (_, index) => env[`GROQ_API_KEY_${index + 1}`]),
   ];
   const seen = new Set<string>();
   const keys: string[] = [];
@@ -132,21 +126,22 @@ function getShuffledGeminiKeys(env: Env): string[] {
   return keys;
 }
 
-function normalizeGrokModel(model?: string): 'grok-3-mini' | 'grok-3' {
+function normalizeGroqModel(
+  model?: string
+): 'llama-3.1-8b-instant' | 'llama-3.3-70b-versatile' {
   const cleanModel = typeof model === 'string' ? model.trim().toLowerCase() : '';
-  if (!cleanModel.startsWith('grok-')) return 'grok-3-mini';
-  if (cleanModel === 'grok-3-mini' || cleanModel.startsWith('grok-3-mini-')) {
-    return 'grok-3-mini';
-  }
+  if (cleanModel === 'llama-3.3-70b-versatile') return cleanModel;
+  if (cleanModel === 'llama-3.1-8b-instant') return cleanModel;
+  if (cleanModel.startsWith('gemini-')) return 'llama-3.1-8b-instant';
   if (
     cleanModel === 'grok-3' ||
-    cleanModel.startsWith('grok-3-') ||
     cleanModel.includes('deep') ||
-    cleanModel.includes('pro')
+    cleanModel.includes('pro') ||
+    cleanModel.includes('70b')
   ) {
-    return 'grok-3';
+    return 'llama-3.3-70b-versatile';
   }
-  return 'grok-3-mini';
+  return 'llama-3.1-8b-instant';
 }
 
 function buildSystemInstruction(
@@ -185,7 +180,7 @@ function buildSystemInstruction(
 
 function buildSuccessResponse(
   reply: string,
-  provider: 'grok' | 'gemini',
+  provider: 'groq' | 'gemini',
   model: string,
   startedAt: number,
   fallbackReason?: string,
@@ -205,7 +200,7 @@ function buildSuccessResponse(
 
   const isFallback = provider === 'gemini';
   const safeFallbackReason = isFallback
-    ? fallbackReason || 'Grok unavailable'
+    ? fallbackReason || 'Groq unavailable'
     : undefined;
 
   return new Response(
@@ -231,14 +226,14 @@ function buildSuccessResponse(
   );
 }
 
-async function tryGrokGeneration(
-  grokKeys: string[],
-  modelName: 'grok-3-mini' | 'grok-3',
+async function tryGroqGeneration(
+  groqKeys: string[],
+  modelName: 'llama-3.1-8b-instant' | 'llama-3.3-70b-versatile',
   systemInstructionText: string,
   history: IncomingMessage[],
   userMessage: string
 ): Promise<{ reply?: string; model?: string; lastError?: string }> {
-  let lastError = 'Grok is temporarily unavailable.';
+  let lastError = 'Groq is temporarily unavailable.';
   const messages = [
     { role: 'system', content: systemInstructionText },
     ...history.map((item) => ({
@@ -250,13 +245,13 @@ async function tryGrokGeneration(
 
   const requestWithKey = async (
     apiKey: string,
-    requestedModel: 'grok-3-mini' | 'grok-3'
+    requestedModel: 'llama-3.1-8b-instant' | 'llama-3.3-70b-versatile'
   ): Promise<{ reply?: string; model?: string; status?: number }> => {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 7000);
 
     try {
-      const response = await fetch('https://api.x.ai/v1/chat/completions', {
+      const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -298,32 +293,32 @@ async function tryGrokGeneration(
     }
   };
 
-  for (const apiKey of grokKeys) {
+  for (const apiKey of groqKeys) {
     const result = await requestWithKey(apiKey, modelName);
     if (result.reply) return result;
     if (result.status === 200) {
-      lastError = 'Grok returned an empty response';
+      lastError = 'Groq returned an empty response';
       continue;
     }
     if (
       (result.status === 400 || result.status === 404) &&
-      modelName !== 'grok-3-mini'
+      modelName !== 'llama-3.3-70b-versatile'
     ) {
-      const retry = await requestWithKey(apiKey, 'grok-3-mini');
+      const retry = await requestWithKey(apiKey, 'llama-3.3-70b-versatile');
       if (retry.reply) return retry;
       if (retry.status === 200) {
-        lastError = 'Grok returned an empty response';
+        lastError = 'Groq returned an empty response';
       } else if (typeof retry.status === 'number') {
-        lastError = `Grok HTTP ${retry.status}: ${getHttpStatusLabel(retry.status)}`;
+        lastError = `Groq HTTP ${retry.status}: ${getHttpStatusLabel(retry.status)}`;
       } else {
-        lastError = 'Grok request timed out';
+        lastError = 'Groq request timed out';
       }
       continue;
     }
     if (typeof result.status === 'number') {
-      lastError = `Grok HTTP ${result.status}: ${getHttpStatusLabel(result.status)}`;
+      lastError = `Groq HTTP ${result.status}: ${getHttpStatusLabel(result.status)}`;
     } else {
-      lastError = 'Grok request timed out';
+      lastError = 'Groq request timed out';
     }
   }
 
@@ -514,7 +509,7 @@ export async function onRequestPost(context: {
   const startedAt = Date.now();
 
   try {
-    const grokKeys = getGrokKeys(context.env);
+    const groqKeys = getGroqKeys(context.env);
     const geminiKeys = getShuffledGeminiKeys(context.env);
 
     const body = (await context.request.json()) as {
@@ -713,10 +708,10 @@ export async function onRequestPost(context: {
       );
     }
 
-    if (grokKeys.length === 0 && geminiKeys.length === 0) {
+    if (groqKeys.length === 0 && geminiKeys.length === 0) {
       return new Response(
         JSON.stringify({
-          error: 'Серверні ключі GROK_API_KEYS або GEMINI_API_KEYS не налаштовано.',
+          error: 'Серверні ключі GROQ_API_KEYS або GEMINI_API_KEYS не налаштовано.',
         }),
         { status: 500, headers: { 'Content-Type': 'application/json' } }
       );
@@ -742,7 +737,7 @@ export async function onRequestPost(context: {
     const systemInstructionText = buildSystemInstruction(activeBot, isPublicChat);
     const finishResponse = async (
       rawReply: string,
-      provider: 'grok' | 'gemini',
+      provider: 'groq' | 'gemini',
       model: string,
       fallbackReason?: string
     ): Promise<Response> => {
@@ -780,7 +775,7 @@ export async function onRequestPost(context: {
           provider,
           isFallback: provider === 'gemini',
           ...(provider === 'gemini'
-            ? { fallbackReason: fallbackReason || 'Grok unavailable' }
+            ? { fallbackReason: fallbackReason || 'Groq unavailable' }
             : {}),
         });
         await saveConversation(
@@ -825,29 +820,29 @@ export async function onRequestPost(context: {
 
     let lastErrorMessage = 'Усі провайдери ШІ тимчасово перевантажені.';
     let lastStatus = 503;
-    let grokSkipReason =
-      grokKeys.length === 0 ? 'Missing Grok API key in env' : '';
+    let groqSkipReason =
+      groqKeys.length === 0 ? 'Missing Groq API key in env' : '';
 
-    if (grokKeys.length > 0) {
-      const grokResult = await tryGrokGeneration(
-        grokKeys,
-        normalizeGrokModel(activeBot.model),
+    if (groqKeys.length > 0) {
+      const groqResult = await tryGroqGeneration(
+        groqKeys,
+        normalizeGroqModel(activeBot.model),
         systemInstructionText,
         safeHistory,
         userMessage
       );
 
-      if (grokResult.reply) {
+      if (groqResult.reply) {
         return finishResponse(
-          grokResult.reply,
-          'grok',
-          grokResult.model || 'grok-3-mini'
+          groqResult.reply,
+          'groq',
+          groqResult.model || 'llama-3.1-8b-instant'
         );
       }
 
-      if (grokResult.lastError) {
-        lastErrorMessage = grokResult.lastError;
-        grokSkipReason = grokResult.lastError;
+      if (groqResult.lastError) {
+        lastErrorMessage = groqResult.lastError;
+        groqSkipReason = groqResult.lastError;
       }
     }
 
@@ -880,7 +875,7 @@ export async function onRequestPost(context: {
             result.reply,
             'gemini',
             modelName,
-            grokSkipReason
+            groqSkipReason
           );
         }
 
@@ -914,7 +909,7 @@ export async function onRequestPost(context: {
             result.reply,
             'gemini',
             fallbackModel,
-            grokSkipReason
+            groqSkipReason
           );
         }
 

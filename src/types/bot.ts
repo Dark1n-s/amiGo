@@ -17,7 +17,7 @@ export interface ChatMessage {
   role: 'user' | 'model' | 'manager';
   text: string;
   timestamp: string;
-  provider?: 'grok' | 'gemini';
+  provider?: 'groq' | 'gemini';
   isFallback?: boolean;
   fallbackReason?: string;
 }

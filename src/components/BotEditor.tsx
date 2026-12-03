@@ -423,15 +423,15 @@ export function BotEditor({ bot, onUpdateBot }: BotEditorProps) {
                 }
                 className={inputClass}
               >
-                <option value="grok-3-mini">
-                  Швидкий стандарт (Grok 3 Mini)
+                <option value="llama-3.1-8b-instant">
+                  Швидкий стандарт (Groq · Llama 3.1 8B)
                 </option>
-                <option value="grok-3">
-                  Поглиблений аналіз (Grok 3)
+                <option value="llama-3.3-70b-versatile">
+                  Поглиблений аналіз (Groq · Llama 3.3 70B)
                 </option>
               </select>
               <p className="mt-1.5 text-[11px] text-stone-500">
-                Основний рушій: Grok · Автоматичний резерв: Gemini
+                Основний рушій: Groq · Автоматичний резерв: Gemini
               </p>
             </div>
           </div>

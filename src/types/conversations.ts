@@ -5,7 +5,7 @@ export interface ConversationMessage {
   role: 'user' | 'assistant' | 'manager';
   text: string;
   timestamp: number;
-  provider?: 'grok' | 'gemini';
+  provider?: 'groq' | 'gemini';
   isFallback?: boolean;
   fallbackReason?: string;
 }

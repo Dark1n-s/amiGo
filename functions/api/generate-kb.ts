@@ -1,14 +1,11 @@
 import type { KnowledgeBase } from '../../src/types/bot';
 
 interface Env {
-  XAI_API_KEY?: string;
-  XAI_API_KEYS?: string;
-  GROK_API_KEY?: string;
-  GROK_API_KEYS?: string;
+  GROQ_API_KEY?: string;
+  GROQ_API_KEYS?: string;
   GEMINI_API_KEYS?: string;
   GEMINI_API_KEY?: string;
-  [key: `XAI_API_KEY_${number}`]: string | undefined;
-  [key: `GROK_API_KEY_${number}`]: string | undefined;
+  [key: `GROQ_API_KEY_${number}`]: string | undefined;
   [key: `GEMINI_API_KEY_${number}`]: string | undefined;
 }
 
@@ -99,14 +96,11 @@ function collectKeys(sources: Array<string | undefined>): string[] {
   return keys;
 }
 
-function getGrokKeys(env: Env): string[] {
+function getGroqKeys(env: Env): string[] {
   return collectKeys([
-    env.XAI_API_KEYS,
-    env.XAI_API_KEY,
-    env.GROK_API_KEYS,
-    env.GROK_API_KEY,
-    ...Array.from({ length: 5 }, (_, index) => env[`XAI_API_KEY_${index + 1}`]),
-    ...Array.from({ length: 5 }, (_, index) => env[`GROK_API_KEY_${index + 1}`]),
+    env.GROQ_API_KEYS,
+    env.GROQ_API_KEY,
+    ...Array.from({ length: 5 }, (_, index) => env[`GROQ_API_KEY_${index + 1}`]),
   ]);
 }
 
@@ -155,7 +149,7 @@ interface GeneratedKnowledgeBase {
   suggestions: Suggestions;
 }
 
-function extractGrokText(payload: unknown): string {
+function extractGroqText(payload: unknown): string {
   if (!isRecord(payload) || !Array.isArray(payload.choices)) return '';
   const choice = isRecord(payload.choices[0]) ? payload.choices[0] : {};
   const message = isRecord(choice.message) ? choice.message : {};
@@ -175,18 +169,18 @@ function extractGeminiText(payload: unknown): string {
     .trim();
 }
 
-async function generateWithGrok(
+async function generateWithGroq(
   keys: string[],
   systemInstruction: string,
   rawText: string
 ): Promise<{ generated?: GeneratedKnowledgeBase; error: string }> {
-  let lastError = 'Grok тимчасово недоступний.';
+  let lastError = 'Groq тимчасово недоступний.';
 
   for (const key of keys) {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 25000);
     try {
-      const response = await fetch('https://api.x.ai/v1/chat/completions', {
+      const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -194,7 +188,7 @@ async function generateWithGrok(
         },
         signal: controller.signal,
         body: JSON.stringify({
-          model: 'grok-3-mini',
+          model: 'llama-3.1-8b-instant',
           messages: [
             { role: 'system', content: systemInstruction },
             { role: 'user', content: `Матеріал для аналізу:\n${rawText}` },
@@ -205,16 +199,16 @@ async function generateWithGrok(
       });
 
       if (!response.ok) {
-        lastError = `Grok HTTP ${response.status}: ${getGrokStatusLabel(response.status)}`;
+        lastError = `Groq HTTP ${response.status}: ${getGroqStatusLabel(response.status)}`;
         continue;
       }
 
       const payload: unknown = await response.json().catch(() => null);
-      const generated = parseGeneratedText(extractGrokText(payload));
+      const generated = parseGeneratedText(extractGroqText(payload));
       if (generated) return { generated, error: '' };
-      lastError = 'Grok returned an empty or invalid response';
+      lastError = 'Groq returned an empty or invalid response';
     } catch {
-      lastError = 'Grok request timed out or failed';
+      lastError = 'Groq request timed out or failed';
     } finally {
       clearTimeout(timeoutId);
     }
@@ -223,7 +217,7 @@ async function generateWithGrok(
   return { error: lastError };
 }
 
-function getGrokStatusLabel(status: number): string {
+function getGroqStatusLabel(status: number): string {
   if (status === 400) return 'Bad request';
   if (status === 401) return 'Unauthorized';
   if (status === 403) return 'Forbidden';
@@ -317,11 +311,11 @@ export async function onRequestPost(context: {
     );
   }
 
-  const grokKeys = getGrokKeys(context.env);
+  const groqKeys = getGroqKeys(context.env);
   const geminiKeys = getGeminiKeys(context.env);
-  if (grokKeys.length === 0 && geminiKeys.length === 0) {
+  if (groqKeys.length === 0 && geminiKeys.length === 0) {
     return jsonResponse(
-      { error: 'На сервері не налаштовано ключі Grok або Gemini.' },
+      { error: 'На сервері не налаштовано ключі Groq або Gemini.' },
       500
     );
   }
@@ -360,26 +354,26 @@ export async function onRequestPost(context: {
   ].join('\n');
 
   let fallbackReason = '';
-  if (grokKeys.length > 0) {
-    const grokResult = await generateWithGrok(
-      grokKeys,
+  if (groqKeys.length > 0) {
+    const groqResult = await generateWithGroq(
+      groqKeys,
       systemInstruction,
       rawText
     );
-    if (grokResult.generated) {
+    if (groqResult.generated) {
       return jsonResponse({
-        ...grokResult.generated,
-        provider: 'grok',
+        ...groqResult.generated,
+        provider: 'groq',
         isFallback: false,
         meta: {
-          provider: 'grok',
+          provider: 'groq',
           isFallback: false,
         },
       });
     }
-    fallbackReason = grokResult.error;
+    fallbackReason = groqResult.error;
   } else {
-    fallbackReason = 'Missing Grok API key in env';
+    fallbackReason = 'Missing Groq API key in env';
   }
 
   if (geminiKeys.length > 0) {
@@ -418,7 +412,7 @@ export async function onRequestPost(context: {
   }
 
   return jsonResponse(
-    { error: fallbackReason || 'Grok тимчасово недоступний.' },
+    { error: fallbackReason || 'Groq тимчасово недоступний.' },
     502
   );
 }

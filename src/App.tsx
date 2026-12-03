@@ -45,9 +45,11 @@ function normalizeBot(raw: Partial<BotConfig>, index: number): BotConfig {
     ...fallback,
     ...raw,
     model:
-      raw.model === 'grok-3' || raw.model === 'grok-3-mini'
-        ? raw.model
-        : 'grok-3-mini',
+      !raw.model ||
+      raw.model.startsWith('grok-') ||
+      raw.model.startsWith('gemini-')
+        ? 'llama-3.1-8b-instant'
+        : raw.model,
     id: raw.id || raw.publishedId || `bot_${crypto.randomUUID().slice(0, 8)}`,
     knowledgeBase: {
       ...fallback.knowledgeBase,
@@ -460,9 +462,12 @@ export function App() {
                 <h1 className="text-base font-bold text-[#f7f4ee] truncate">
                   {activeBot.botName}
                 </h1>
-                <span className="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#dfc296]/12 text-[#dfc296] border border-[#dfc296]/25">
+                <span
+                  title={activeBot.model}
+                  className="hidden md:inline-flex shrink-0 items-center gap-1 whitespace-nowrap px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#dfc296]/12 text-[#dfc296] border border-[#dfc296]/25"
+                >
                   <Sparkles className="w-3 h-3" />
-                  Grok (Primary) · Gemini (Fallback)
+                  Groq · {activeBot.model}
                 </span>
               </div>
               <p className="text-xs text-stone-400 truncate">

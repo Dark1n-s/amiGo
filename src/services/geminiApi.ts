@@ -14,14 +14,14 @@ export interface PublicMessageResult {
   status?: ConversationStatus;
   silent?: boolean;
   messageId?: string;
-  provider?: 'grok' | 'gemini';
+  provider?: 'groq' | 'gemini';
   isFallback?: boolean;
   fallbackReason?: string;
 }
 
 export interface StudioMessageResult {
   reply: string;
-  provider?: 'grok' | 'gemini';
+  provider?: 'groq' | 'gemini';
   isFallback?: boolean;
   fallbackReason?: string;
 }
@@ -33,7 +33,7 @@ export interface GeneratedKnowledgeBase {
     assistantPersonaName?: string;
     welcomeMessage?: string;
   };
-  provider?: 'grok' | 'gemini';
+  provider?: 'groq' | 'gemini';
   isFallback?: boolean;
   fallbackReason?: string;
 }
