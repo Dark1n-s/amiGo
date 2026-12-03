@@ -458,7 +458,7 @@ export function App() {
                 </h1>
                 <span className="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#dfc296]/12 text-[#dfc296] border border-[#dfc296]/25">
                   <Sparkles className="w-3 h-3" />
-                  {activeBot.model}
+                  Grok (Primary) · Gemini (Fallback)
                 </span>
               </div>
               <p className="text-xs text-stone-400 truncate">

@@ -14,6 +14,14 @@ export interface PublicMessageResult {
   status?: ConversationStatus;
   silent?: boolean;
   messageId?: string;
+  provider?: 'grok' | 'gemini';
+  isFallback?: boolean;
+}
+
+export interface StudioMessageResult {
+  reply: string;
+  provider?: 'grok' | 'gemini';
+  isFallback?: boolean;
 }
 
 export interface GeneratedKnowledgeBase {
@@ -23,6 +31,9 @@ export interface GeneratedKnowledgeBase {
     assistantPersonaName?: string;
     welcomeMessage?: string;
   };
+  provider?: 'grok' | 'gemini';
+  isFallback?: boolean;
+  fallbackReason?: string;
 }
 
 export async function publishBotToKv(bot: BotConfig): Promise<string> {
@@ -76,7 +87,7 @@ export async function sendStudioMessage(
   bot: BotConfig,
   history: ChatMessage[],
   userMessage: string
-): Promise<string> {
+): Promise<StudioMessageResult> {
   const response = await fetch('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -90,13 +101,15 @@ export async function sendStudioMessage(
     }),
   });
 
-  const data = (await response.json()) as { reply?: string; error?: string };
+  const data = (await response.json()) as StudioMessageResult & {
+    error?: string;
+  };
 
   if (!response.ok || !data.reply) {
     throw new Error(data.error || 'Не вдалося отримати відповідь.');
   }
 
-  return data.reply;
+  return data;
 }
 
 export async function generateKnowledgeBaseFromText(
@@ -120,6 +133,9 @@ export async function generateKnowledgeBaseFromText(
   return {
     knowledgeBase: data.knowledgeBase,
     suggestions: data.suggestions || {},
+    provider: data.provider,
+    isFallback: data.isFallback,
+    fallbackReason: data.fallbackReason,
   };
 }
 

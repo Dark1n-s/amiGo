@@ -1,3 +1,5 @@
+import { onRequestPost as handleChatRequest } from './chat';
+
 interface D1PreparedStatementLike {
   bind: (...values: unknown[]) => D1PreparedStatementLike;
   first: <T = Record<string, unknown>>() => Promise<T | null>;
@@ -9,13 +11,20 @@ interface D1DatabaseLike {
 }
 
 interface KVNamespaceLike {
-  put: (key: string, value: string) => Promise<void>;
+  get: (key: string) => Promise<string | null>;
+  put?: (key: string, value: string) => Promise<void>;
 }
 
 interface Env {
   TELEGRAM_BOT_TOKEN?: string;
+  GROK_API_KEY?: string;
+  GROK_API_KEYS?: string;
+  GEMINI_API_KEY?: string;
+  GEMINI_API_KEYS?: string;
   DB?: D1DatabaseLike;
   BOTS_KV?: KVNamespaceLike;
+  [key: `GROK_API_KEY_${number}`]: string | undefined;
+  [key: `GEMINI_API_KEY_${number}`]: string | undefined;
 }
 
 interface BotRow {
@@ -90,17 +99,84 @@ export async function onRequestPost(context: {
     return new Response('ok');
   }
 
-  const isStartCommand = /^\/start(?:\s|$)/.test(messageText);
-  if (!isStartCommand) {
-    return new Response('ok');
-  }
-
   const token = context.env.TELEGRAM_BOT_TOKEN?.trim();
   if (!token) {
     return new Response('Telegram bot is not configured', { status: 500 });
   }
 
   const chatId = String(chatIdValue);
+  const isStartCommand = /^\/start(?:\s|$)/.test(messageText);
+  if (!isStartCommand) {
+    if (messageText.startsWith('/')) return new Response('ok');
+    if (!context.env.DB) {
+      return sendTelegramMessage(
+        token,
+        chatId,
+        'Базу даних бота не налаштовано. Спробуйте пізніше.'
+      );
+    }
+
+    try {
+      const botRow = await context.env.DB.prepare(
+        "SELECT id, config_json FROM bots WHERE json_extract(config_json, '$.telegramChatId') = ? LIMIT 1"
+      )
+        .bind(chatId)
+        .first<BotRow>();
+      if (!botRow) {
+        return sendTelegramMessage(
+          token,
+          chatId,
+          'Спочатку підключіть бота через посилання у студії amiGo.'
+        );
+      }
+
+      const config: unknown = JSON.parse(botRow.config_json);
+      if (!isRecord(config) || !isRecord(config.knowledgeBase)) {
+        console.error('Bot config is invalid for Telegram response.');
+        return sendTelegramMessage(
+          token,
+          chatId,
+          'Не вдалося завантажити конфігурацію бота.'
+        );
+      }
+
+      const chatRequest = new Request(
+        new URL('/api/chat', context.request.url),
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ bot: config, message: messageText }),
+        }
+      );
+      const chatResponse = await handleChatRequest({
+        request: chatRequest,
+        env: context.env,
+      });
+      const result: unknown = await chatResponse.json().catch(() => null);
+      if (
+        !chatResponse.ok ||
+        !isRecord(result) ||
+        typeof result.reply !== 'string' ||
+        !result.reply.trim()
+      ) {
+        const error =
+          isRecord(result) && typeof result.error === 'string'
+            ? result.error
+            : 'Не вдалося отримати відповідь від бота.';
+        return sendTelegramMessage(token, chatId, error);
+      }
+
+      return sendTelegramMessage(token, chatId, result.reply.trim());
+    } catch (error) {
+      console.error('Failed to generate Telegram bot response.', error);
+      return sendTelegramMessage(
+        token,
+        chatId,
+        'Не вдалося отримати відповідь від бота. Спробуйте пізніше.'
+      );
+    }
+  }
+
   const startMatch = messageText.match(
     /^\/start\s+([a-zA-Z0-9_-]{4,32})$/
   );
@@ -191,7 +267,7 @@ export async function onRequestPost(context: {
       );
     }
 
-    await context.env.BOTS_KV?.put(botId, updatedJson);
+    await context.env.BOTS_KV?.put?.(botId, updatedJson);
   } catch (error) {
     console.error('Failed to save Telegram chat binding.', error);
     return sendTelegramMessage(

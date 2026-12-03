@@ -1,7 +1,12 @@
 import type { KnowledgeBase } from '../../src/types/bot';
 
 interface Env {
+  GROK_API_KEY?: string;
+  GROK_API_KEYS?: string;
+  GEMINI_API_KEYS?: string;
   GEMINI_API_KEY?: string;
+  [key: `GROK_API_KEY_${number}`]: string | undefined;
+  [key: `GEMINI_API_KEY_${number}`]: string | undefined;
 }
 
 interface Suggestions {
@@ -76,6 +81,191 @@ function sanitizeSuggestions(value: unknown): Suggestions {
   return suggestions;
 }
 
+function getProviderKeys(
+  env: Env,
+  provider: 'GROK' | 'GEMINI'
+): string[] {
+  const keys = [
+    provider === 'GROK' ? env.GROK_API_KEYS : env.GEMINI_API_KEYS,
+    provider === 'GROK' ? env.GROK_API_KEY : env.GEMINI_API_KEY,
+    ...Object.entries(env)
+      .filter(
+        ([name]) =>
+          name.startsWith(`${provider}_API_KEY_`) &&
+          /^\d+$/.test(name.slice(`${provider}_API_KEY_`.length))
+      )
+      .map(([, value]) => (typeof value === 'string' ? value : '')),
+  ]
+    .join(',')
+    .split(',')
+    .map((key) => key.trim())
+    .filter((key, index, values) => key.length > 0 && values.indexOf(key) === index);
+
+  for (let i = keys.length - 1; i > 0; i--) {
+    const randomBuffer = new Uint32Array(1);
+    crypto.getRandomValues(randomBuffer);
+    const j = randomBuffer[0] % (i + 1);
+    [keys[i], keys[j]] = [keys[j], keys[i]];
+  }
+
+  return keys;
+}
+
+function parseGeneratedText(text: string): GeneratedKnowledgeBase | null {
+  let generated: unknown;
+  try {
+    generated = JSON.parse(text);
+  } catch {
+    return null;
+  }
+
+  if (!isRecord(generated)) return null;
+  const knowledgeBase = sanitizeKnowledgeBase(generated.knowledgeBase);
+  if (!knowledgeBase) return null;
+
+  return {
+    knowledgeBase,
+    suggestions: sanitizeSuggestions(generated.suggestions),
+  };
+}
+
+interface GeneratedKnowledgeBase {
+  knowledgeBase: KnowledgeBase;
+  suggestions: Suggestions;
+}
+
+function extractGrokText(payload: unknown): string {
+  if (!isRecord(payload) || !Array.isArray(payload.choices)) return '';
+  const choice = isRecord(payload.choices[0]) ? payload.choices[0] : {};
+  const message = isRecord(choice.message) ? choice.message : {};
+  return typeof message.content === 'string' ? message.content.trim() : '';
+}
+
+function extractGeminiText(payload: unknown): string {
+  if (!isRecord(payload) || !Array.isArray(payload.candidates)) return '';
+  const candidate = isRecord(payload.candidates[0]) ? payload.candidates[0] : {};
+  const content = isRecord(candidate.content) ? candidate.content : {};
+  const parts = Array.isArray(content.parts) ? content.parts : [];
+  return parts
+    .map((part) =>
+      isRecord(part) && typeof part.text === 'string' ? part.text : ''
+    )
+    .join('')
+    .trim();
+}
+
+async function generateWithGrok(
+  keys: string[],
+  systemInstruction: string,
+  rawText: string
+): Promise<{ generated?: GeneratedKnowledgeBase; error: string }> {
+  let lastError = 'Grok тимчасово недоступний.';
+
+  for (const model of ['grok-3-mini', 'grok-3']) {
+    for (const key of keys) {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 25000);
+      try {
+        const response = await fetch('https://api.x.ai/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${key}`,
+          },
+          signal: controller.signal,
+          body: JSON.stringify({
+            model,
+            messages: [
+              { role: 'system', content: systemInstruction },
+              { role: 'user', content: `Матеріал для аналізу:\n${rawText}` },
+            ],
+            response_format: { type: 'json_object' },
+            temperature: 0.2,
+          }),
+        });
+        const payload: unknown = await response.json().catch(() => null);
+        if (!response.ok) {
+          const error = isRecord(payload) && isRecord(payload.error)
+            ? payload.error
+            : {};
+          lastError =
+            (typeof error.message === 'string' && error.message) ||
+            `Grok повернув HTTP ${response.status}.`;
+          continue;
+        }
+
+        const generated = parseGeneratedText(extractGrokText(payload));
+        if (generated) return { generated, error: '' };
+        lastError = 'Grok повернув порожню або некоректну базу знань.';
+      } catch {
+        lastError = 'Не вдалося зв’язатися з Grok.';
+      } finally {
+        clearTimeout(timeoutId);
+      }
+    }
+  }
+
+  return { error: lastError };
+}
+
+async function generateWithGemini(
+  keys: string[],
+  systemInstruction: string,
+  rawText: string
+): Promise<{ generated?: GeneratedKnowledgeBase; error: string }> {
+  let lastError = 'Gemini тимчасово недоступний.';
+
+  for (const key of keys) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 25000);
+    try {
+      const response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent?key=${encodeURIComponent(key)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
+          body: JSON.stringify({
+            systemInstruction: {
+              parts: [{ text: systemInstruction }],
+            },
+            contents: [
+              {
+                role: 'user',
+                parts: [{ text: `Матеріал для аналізу:\n${rawText}` }],
+              },
+            ],
+            generationConfig: {
+              responseMimeType: 'application/json',
+              temperature: 0.2,
+            },
+          }),
+        }
+      );
+      const payload: unknown = await response.json().catch(() => null);
+      if (!response.ok) {
+        const error = isRecord(payload) && isRecord(payload.error)
+          ? payload.error
+          : {};
+        lastError =
+          (typeof error.message === 'string' && error.message) ||
+          `Gemini повернув HTTP ${response.status}.`;
+        continue;
+      }
+
+      const generated = parseGeneratedText(extractGeminiText(payload));
+      if (generated) return { generated, error: '' };
+      lastError = 'Gemini повернув порожню або некоректну базу знань.';
+    } catch {
+      lastError = 'Не вдалося зв’язатися з Gemini.';
+    } finally {
+      clearTimeout(timeoutId);
+    }
+  }
+
+  return { error: lastError };
+}
+
 export async function onRequestPost(context: {
   request: Request;
   env: Env;
@@ -102,10 +292,11 @@ export async function onRequestPost(context: {
     );
   }
 
-  const apiKey = context.env.GEMINI_API_KEY?.trim();
-  if (!apiKey) {
+  const grokKeys = getProviderKeys(context.env, 'GROK');
+  const geminiKeys = getProviderKeys(context.env, 'GEMINI');
+  if (grokKeys.length === 0 && geminiKeys.length === 0) {
     return jsonResponse(
-      { error: 'На сервері не налаштовано GEMINI_API_KEY.' },
+      { error: 'На сервері не налаштовано ключі GROK_API_KEYS або GEMINI_API_KEYS.' },
       500
     );
   }
@@ -143,116 +334,47 @@ export async function onRequestPost(context: {
     'Запропоновані botName, assistantPersonaName і welcomeMessage мають бути українською.',
   ].join('\n');
 
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 30000);
-  let response: Response;
-  try {
-    response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent?key=${encodeURIComponent(
-        apiKey
-      )}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: controller.signal,
-        body: JSON.stringify({
-          systemInstruction: {
-            parts: [{ text: systemInstruction }],
-          },
-          contents: [
-            {
-              role: 'user',
-              parts: [{ text: `Матеріал для аналізу:\n${rawText}` }],
-            },
-          ],
-          generationConfig: {
-            responseMimeType: 'application/json',
-            temperature: 0.2,
-          },
-        }),
-      }
+  let fallbackReason = '';
+  if (grokKeys.length > 0) {
+    const grokResult = await generateWithGrok(
+      grokKeys,
+      systemInstruction,
+      rawText
     );
-  } catch (error) {
-    console.error('Gemini knowledge base generation request failed.', error);
-    return jsonResponse(
-      { error: 'Не вдалося зв’язатися з сервісом генерації.' },
-      502
-    );
-  } finally {
-    clearTimeout(timeoutId);
+    if (grokResult.generated) {
+      return jsonResponse({
+        ...grokResult.generated,
+        provider: 'grok',
+        isFallback: false,
+      });
+    }
+    fallbackReason = grokResult.error;
+  } else {
+    fallbackReason = 'GROK_API_KEYS empty';
   }
 
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch {
+  if (geminiKeys.length > 0) {
+    const geminiResult = await generateWithGemini(
+      geminiKeys,
+      systemInstruction,
+      rawText
+    );
+    if (geminiResult.generated) {
+      return jsonResponse({
+        ...geminiResult.generated,
+        provider: 'gemini',
+        isFallback: true,
+        fallbackReason,
+      });
+    }
     return jsonResponse(
-      { error: 'Сервіс генерації повернув некоректну відповідь.' },
+      { error: geminiResult.error, provider: 'gemini', isFallback: true },
       502
     );
   }
 
-  const result = isRecord(payload) ? payload : {};
-  if (!response.ok) {
-    const error = isRecord(result.error) ? result.error : {};
-    return jsonResponse(
-      {
-        error:
-          (typeof error.message === 'string' && error.message) ||
-          `Помилка сервісу генерації (HTTP ${response.status}).`,
-      },
-      502
-    );
-  }
-
-  const candidates = Array.isArray(result.candidates)
-    ? result.candidates
-    : [];
-  const firstCandidate = isRecord(candidates[0]) ? candidates[0] : {};
-  const content = isRecord(firstCandidate.content)
-    ? firstCandidate.content
-    : {};
-  const parts = Array.isArray(content.parts) ? content.parts : [];
-  const generatedText = parts
-    .map((part) =>
-      isRecord(part) && typeof part.text === 'string' ? part.text : ''
-    )
-    .join('')
-    .trim();
-  if (!generatedText) {
-    return jsonResponse(
-      { error: 'Модель не повернула базу знань.' },
-      502
-    );
-  }
-
-  let generated: unknown;
-  try {
-    generated = JSON.parse(generatedText);
-  } catch {
-    return jsonResponse(
-      { error: 'Модель повернула некоректний JSON.' },
-      502
-    );
-  }
-
-  if (!isRecord(generated)) {
-    return jsonResponse(
-      { error: 'Модель повернула некоректну структуру бази знань.' },
-      502
-    );
-  }
-
-  const knowledgeBase = sanitizeKnowledgeBase(generated.knowledgeBase);
-  if (!knowledgeBase) {
-    return jsonResponse(
-      { error: 'Модель не повернула об’єкт бази знань.' },
-      502
-    );
-  }
-
-  return jsonResponse({
-    knowledgeBase,
-    suggestions: sanitizeSuggestions(generated.suggestions),
-  });
+  return jsonResponse(
+    { error: fallbackReason || 'Grok тимчасово недоступний.' },
+    502
+  );
 }

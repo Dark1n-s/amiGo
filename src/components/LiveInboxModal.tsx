@@ -331,6 +331,11 @@ export function LiveInboxModal({
                           >
                             {renderMessageLabel(message)}
                           </span>
+                          {message.role === 'assistant' && message.isFallback && (
+                            <span className="rounded-full border border-amber-300/20 bg-amber-300/[0.08] px-1.5 py-0.5 text-[9px] font-medium text-amber-200/80">
+                              Fallback: Gemini
+                            </span>
+                          )}
                           <span className="text-stone-500">
                             {getTimestamp(message.timestamp)}
                           </span>

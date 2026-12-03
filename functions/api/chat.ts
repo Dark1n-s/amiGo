@@ -8,10 +8,12 @@ interface KVNamespaceLike {
 interface Env {
   BOTS_KV?: KVNamespaceLike;
   DB?: D1DatabaseLike;
-  GROQ_API_KEY?: string;
-  GROQ_API_KEYS?: string;
+  GROK_API_KEY?: string;
+  GROK_API_KEYS?: string;
   GEMINI_API_KEY?: string;
   GEMINI_API_KEYS?: string;
+  [key: `GROK_API_KEY_${number}`]: string | undefined;
+  [key: `GEMINI_API_KEY_${number}`]: string | undefined;
   TELEGRAM_BOT_TOKEN?: string;
 }
 
@@ -27,6 +29,8 @@ interface ConversationMessage {
   role: 'user' | 'assistant' | 'manager';
   text: string;
   timestamp: number;
+  provider?: 'grok' | 'gemini';
+  isFallback?: boolean;
 }
 
 interface ConversationRow {
@@ -72,16 +76,30 @@ interface GeminiModelEntry {
   supportedGenerationMethods?: string[];
 }
 
-interface GroqModelEntry {
+interface GrokModelEntry {
   id?: string;
 }
 
-function getShuffledKeys(rawPool?: string, fallbackKey?: string): string[] {
-  const combined = rawPool || fallbackKey || '';
-  const keys = combined
+function getShuffledKeys(
+  env: Env,
+  provider: 'GROK' | 'GEMINI',
+  rawPool?: string,
+  fallbackKey?: string
+): string[] {
+  const keys = [rawPool || '', fallbackKey || '']
+    .concat(
+      Object.entries(env)
+        .filter(
+          ([name]) =>
+            name.startsWith(`${provider}_API_KEY_`) &&
+            /^\d+$/.test(name.slice(`${provider}_API_KEY_`.length))
+        )
+        .map(([, value]) => (typeof value === 'string' ? value : ''))
+    )
+    .join(',')
     .split(',')
     .map((k) => k.trim())
-    .filter((k) => k.length > 0);
+    .filter((k, index, values) => k.length > 0 && values.indexOf(k) === index);
 
   for (let i = keys.length - 1; i > 0; i--) {
     const randomBuffer = new Uint32Array(1);
@@ -129,7 +147,7 @@ function buildSystemInstruction(
 
 function buildSuccessResponse(
   reply: string,
-  provider: string,
+  provider: 'grok' | 'gemini',
   model: string,
   startedAt: number,
   fallbackReason?: string,
@@ -150,10 +168,13 @@ function buildSuccessResponse(
   return new Response(
     JSON.stringify({
       reply,
+      provider,
+      isFallback: provider === 'gemini',
       ...(status ? { status } : {}),
       ...(messageId ? { messageId } : {}),
       meta: {
         provider,
+        isFallback: provider === 'gemini',
         model,
         latencyMs: Date.now() - startedAt,
         fallbackReason: fallbackReason || null,
@@ -166,64 +187,48 @@ function buildSuccessResponse(
   );
 }
 
-function scoreGroqModel(id: string): number {
+function scoreGrokModel(id: string): number {
   const lower = id.toLowerCase();
-  if (lower.includes('llama-3.3-70b')) return 0;
-  if (lower.includes('120b') || lower.includes('70b') || lower.includes('versatile')) return 1;
-  if (lower.includes('qwen') || lower.includes('32b') || lower.includes('gpt-oss')) return 2;
-  if (lower.includes('90b') || lower.includes('27b') || lower.includes('24b')) return 3;
+  if (lower.includes('grok-4')) return 0;
+  if (lower.includes('grok-3')) return 1;
+  if (lower.includes('grok')) return 2;
   return 10;
 }
 
-async function discoverAvailableGroqModels(apiKey: string): Promise<string[]> {
+async function discoverAvailableGrokModels(apiKey: string): Promise<string[]> {
   try {
-    const response = await fetch('https://api.groq.com/openai/v1/models', {
+    const response = await fetch('https://api.x.ai/v1/models', {
       headers: {
         Authorization: `Bearer ${apiKey}`,
       },
     });
     if (!response.ok) return [];
 
-    const data = (await response.json()) as { data?: GroqModelEntry[] };
+    const data = (await response.json()) as { data?: GrokModelEntry[] };
     const candidates = (data.data || [])
       .map((m) => String(m.id || ''))
-      .filter((id) => {
-        const lower = id.toLowerCase();
-        return (
-          lower.length > 0 &&
-          !lower.includes('whisper') &&
-          !lower.includes('guard') &&
-          !lower.includes('tts') &&
-          !lower.includes('orpheus') &&
-          !lower.includes('embedding') &&
-          !lower.includes('8b') &&
-          !lower.includes('7b') &&
-          !lower.includes('3b') &&
-          !lower.includes('1b') &&
-          !lower.includes('instant')
-        );
-      });
+      .filter((id) => id.toLowerCase().includes('grok'));
 
     return candidates
-      .sort((a, b) => scoreGroqModel(a) - scoreGroqModel(b))
+      .sort((a, b) => scoreGrokModel(a) - scoreGrokModel(b))
       .slice(0, 3);
   } catch {
     return [];
   }
 }
 
-async function tryGroqGeneration(
-  groqKeys: string[],
+async function tryGrokGeneration(
+  grokKeys: string[],
   systemInstructionText: string,
   history: IncomingMessage[],
   userMessage: string
 ): Promise<{ reply?: string; model?: string; lastError?: string }> {
   let firstMeaningfulError = '';
-  const discovered = await discoverAvailableGroqModels(groqKeys[0]);
-  const groqModels =
+  const discovered = await discoverAvailableGrokModels(grokKeys[0]);
+  const grokModels =
     discovered.length > 0
       ? discovered
-      : ['llama-3.3-70b-versatile', 'qwen/qwen3-32b'];
+      : ['grok-4', 'grok-3-mini'];
 
   const messages = [
     { role: 'system', content: systemInstructionText },
@@ -234,14 +239,14 @@ async function tryGroqGeneration(
     { role: 'user', content: userMessage.slice(0, 2000) },
   ];
 
-  for (const modelName of groqModels) {
-    for (const apiKey of groqKeys) {
+  for (const modelName of grokModels) {
+    for (const apiKey of grokKeys) {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 7000);
 
       try {
         const response = await fetch(
-          'https://api.groq.com/openai/v1/chat/completions',
+          'https://api.x.ai/v1/chat/completions',
           {
             method: 'POST',
             headers: {
@@ -262,14 +267,14 @@ async function tryGroqGeneration(
 
         clearTimeout(timeoutId);
 
+        const data = (await response.json().catch(() => null)) as {
+          choices?: Array<{
+            message?: { content?: string };
+          }>;
+          error?: { message?: string };
+        } | null;
         if (response.ok) {
-          const data = (await response.json()) as {
-            choices?: Array<{
-              message?: { content?: string };
-            }>;
-          };
-
-          const rawReply = data.choices?.[0]?.message?.content?.trim() || '';
+          const rawReply = data?.choices?.[0]?.message?.content?.trim() || '';
           const cleanedReply = rawReply
             .replace(/<think>[\s\S]*?<\/think>/gi, '')
             .trim();
@@ -279,31 +284,26 @@ async function tryGroqGeneration(
           }
         }
 
-        const errData = (await response.json().catch(() => null)) as {
-          error?: { message?: string };
-        } | null;
-
         const errMsg =
-          errData?.error?.message ||
-          `Groq (${modelName}) HTTP ${response.status}`;
+          data?.error?.message ||
+          (response.ok
+            ? `Grok (${modelName}) повернув порожню відповідь.`
+            : '') ||
+          `Grok (${modelName}) HTTP ${response.status}`;
 
         if (!firstMeaningfulError) {
           firstMeaningfulError = errMsg;
         }
-
-        if (response.status === 401) {
-          return { lastError: 'Невірний ключ GROQ_API_KEYS (HTTP 401).' };
-        }
       } catch {
         clearTimeout(timeoutId);
         if (!firstMeaningfulError) {
-          firstMeaningfulError = `Таймаут Groq (${modelName}) понад 7 с.`;
+          firstMeaningfulError = `Таймаут Grok (${modelName}) понад 7 с.`;
         }
       }
     }
   }
 
-  return { lastError: firstMeaningfulError || 'Groq тимчасово недоступний.' };
+  return { lastError: firstMeaningfulError || 'Grok тимчасово недоступний.' };
 }
 
 async function discoverAvailableGeminiModels(apiKey: string): Promise<string[]> {
@@ -388,10 +388,14 @@ async function tryGeminiModel(
         };
 
         const reply =
-          data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ||
-          'Вибачте, не вдалося сформувати відповідь.';
-
-        return { reply };
+          data.candidates?.[0]?.content?.parts
+            ?.map((part) => part.text || '')
+            .join('')
+            .trim() || '';
+        if (reply) return { reply };
+        lastError = `Модель ${modelName} повернула порожню відповідь.`;
+        lastStatus = 503;
+        continue;
       }
 
       const errData = (await geminiResponse.json().catch(() => null)) as {
@@ -411,6 +415,7 @@ async function tryGeminiModel(
       }
 
       const isRetryable =
+        geminiResponse.status === 401 ||
         geminiResponse.status === 429 ||
         geminiResponse.status === 403 ||
         geminiResponse.status >= 500;
@@ -475,11 +480,15 @@ export async function onRequestPost(context: {
   const startedAt = Date.now();
 
   try {
-    const groqKeys = getShuffledKeys(
-      context.env.GROQ_API_KEYS,
-      context.env.GROQ_API_KEY
+    const grokKeys = getShuffledKeys(
+      context.env,
+      'GROK',
+      context.env.GROK_API_KEYS,
+      context.env.GROK_API_KEY
     );
     const geminiKeys = getShuffledKeys(
+      context.env,
+      'GEMINI',
       context.env.GEMINI_API_KEYS,
       context.env.GEMINI_API_KEY
     );
@@ -680,10 +689,10 @@ export async function onRequestPost(context: {
       );
     }
 
-    if (groqKeys.length === 0 && geminiKeys.length === 0) {
+    if (grokKeys.length === 0 && geminiKeys.length === 0) {
       return new Response(
         JSON.stringify({
-          error: 'Серверні ключі GROQ_API_KEYS або GEMINI_API_KEYS не налаштовано.',
+          error: 'Серверні ключі GROK_API_KEYS або GEMINI_API_KEYS не налаштовано.',
         }),
         { status: 500, headers: { 'Content-Type': 'application/json' } }
       );
@@ -709,7 +718,7 @@ export async function onRequestPost(context: {
     const systemInstructionText = buildSystemInstruction(activeBot, isPublicChat);
     const finishResponse = async (
       rawReply: string,
-      provider: string,
+      provider: 'grok' | 'gemini',
       model: string,
       fallbackReason?: string
     ): Promise<Response> => {
@@ -744,6 +753,8 @@ export async function onRequestPost(context: {
           role: 'assistant',
           text: cleanReply,
           timestamp: Date.now(),
+          provider,
+          isFallback: provider === 'gemini',
         });
         await saveConversation(
           context.env.DB,
@@ -787,27 +798,27 @@ export async function onRequestPost(context: {
 
     let lastErrorMessage = 'Усі провайдери ШІ тимчасово перевантажені.';
     let lastStatus = 503;
-    let groqSkipReason = groqKeys.length === 0 ? 'GROQ_API_KEYS empty' : '';
+    let grokSkipReason = grokKeys.length === 0 ? 'GROK_API_KEYS empty' : '';
 
-    if (groqKeys.length > 0) {
-      const groqResult = await tryGroqGeneration(
-        groqKeys,
+    if (grokKeys.length > 0) {
+      const grokResult = await tryGrokGeneration(
+        grokKeys,
         systemInstructionText,
         safeHistory,
         userMessage
       );
 
-      if (groqResult.reply) {
+      if (grokResult.reply) {
         return finishResponse(
-          groqResult.reply,
-          'groq',
-          groqResult.model || 'llama-3.3-70b-versatile'
+          grokResult.reply,
+          'grok',
+          grokResult.model || 'grok-4'
         );
       }
 
-      if (groqResult.lastError) {
-        lastErrorMessage = groqResult.lastError;
-        groqSkipReason = groqResult.lastError;
+      if (grokResult.lastError) {
+        lastErrorMessage = grokResult.lastError;
+        grokSkipReason = grokResult.lastError;
       }
     }
 
@@ -840,7 +851,7 @@ export async function onRequestPost(context: {
             result.reply,
             'gemini',
             modelName,
-            groqSkipReason
+            grokSkipReason
           );
         }
 
@@ -874,7 +885,7 @@ export async function onRequestPost(context: {
             result.reply,
             'gemini',
             fallbackModel,
-            groqSkipReason
+            grokSkipReason
           );
         }
 

@@ -19,7 +19,7 @@ export function createDefaultBot(customName?: string): BotConfig {
     assistantPersonaName: DEFAULT_ASSISTANT_PERSONA_NAME,
     tone: 'friendly',
     welcomeMessage: DEFAULT_WELCOME_MESSAGE,
-    model: 'gemini-3.8-flash',
+    model: 'grok-3',
     knowledgeBase: {
       companyName: 'Finita Studio',
       industry: 'Веб-розробка та дизайн',

@@ -54,6 +54,8 @@ function toChatMessages(messages: ConversationMessage[]): ChatMessage[] {
       hour: '2-digit',
       minute: '2-digit',
     }),
+    provider: message.provider,
+    isFallback: message.isFallback,
   }));
 }
 

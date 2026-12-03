@@ -414,25 +414,16 @@ export function BotEditor({ bot, onUpdateBot }: BotEditorProps) {
 
             <div>
               <label className="block text-xs font-medium text-stone-300 mb-1.5">
-                Режим моделі amiGo
+                AI-двигун amiGo
               </label>
-                <select
-                value={
-                  bot.model === 'gemini-3.8-pro' ||
-                  bot.model === 'gemini-2.5-pro'
-                    ? 'gemini-3.8-pro'
-                    : 'gemini-3.8-flash'
-                }
-                onChange={(e) => onUpdateBot({ ...bot, model: e.target.value })}
-                className={inputClass}
-              >
-                <option value="gemini-3.8-flash">
-                  Швидкий стандарт (Gemini 3.8 Flash)
-                </option>
-                <option value="gemini-3.8-pro">
-                  Глибока аналітика (Gemini 3.8 Pro)
-                </option>
-                </select>
+              <div className={`${inputClass} flex items-center justify-between gap-3`}>
+                <span className="font-medium text-[#f7f4ee]">
+                  Grok (Primary)
+                </span>
+                <span className="text-xs text-stone-400">
+                  Gemini (Fallback)
+                </span>
+              </div>
             </div>
           </div>
 

@@ -99,6 +99,8 @@ export function ChatArea({
     try {
       let replyText = '';
       let replyId: string | undefined;
+      let provider: ChatMessage['provider'];
+      let isFallback = false;
 
       if (publicBotId && publicSessionId) {
         const result = await sendPublicMessage(
@@ -110,10 +112,15 @@ export function ChatArea({
         );
         replyText = result.reply;
         replyId = result.messageId;
+        provider = result.provider;
+        isFallback = result.isFallback === true;
         if (result.status) onChatStatusChange?.(result.status);
         if (result.silent) return;
       } else if (studioBot) {
-        replyText = await sendStudioMessage(studioBot, messages, cleanText);
+        const result = await sendStudioMessage(studioBot, messages, cleanText);
+        replyText = result.reply;
+        provider = result.provider;
+        isFallback = result.isFallback === true;
       } else {
         replyText = 'Помилка конфігурації чату.';
       }
@@ -122,6 +129,8 @@ export function ChatArea({
         id: replyId || crypto.randomUUID(),
         role: 'model',
         text: replyText,
+        provider,
+        isFallback,
         timestamp: new Date().toLocaleTimeString('uk-UA', {
           hour: '2-digit',
           minute: '2-digit',
@@ -313,6 +322,11 @@ export function ChatArea({
                   }`}
                 >
                   <span>{isUser ? 'Ви' : isManager ? 'Менеджер' : personaName}</span>
+                  {studioBot && !publicBotId && !isUser && !isManager && msg.isFallback && (
+                    <span className="ml-auto rounded-full border border-amber-300/20 bg-amber-300/[0.08] px-1.5 py-0.5 text-[9px] font-medium text-amber-200/80">
+                      Fallback: Gemini
+                    </span>
+                  )}
                   <span className="text-stone-400/80 font-normal">
                     {msg.timestamp}
                   </span>
