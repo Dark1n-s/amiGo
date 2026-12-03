@@ -15,6 +15,10 @@ interface Suggestions {
   welcomeMessage?: string;
 }
 
+interface GroqModelRecord {
+  id?: string;
+}
+
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -169,6 +173,73 @@ function extractGeminiText(payload: unknown): string {
     .trim();
 }
 
+async function requestGroqKnowledge(
+  key: string,
+  model: string,
+  systemInstruction: string,
+  rawText: string
+): Promise<{ status: number; payload: unknown }> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 25000);
+  try {
+    const response = await fetch(
+      'https://api.groq.com/openai/v1/chat/completions',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${key}`,
+        },
+        signal: controller.signal,
+        body: JSON.stringify({
+          model,
+          messages: [
+            { role: 'system', content: systemInstruction },
+            { role: 'user', content: `Матеріал для аналізу:\n${rawText}` },
+          ],
+          response_format: { type: 'json_object' },
+          temperature: 0.2,
+        }),
+      }
+    );
+    return {
+      status: response.status,
+      payload: await response.json().catch(() => null),
+    };
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+async function discoverGroqKnowledgeModel(key: string): Promise<string | null> {
+  try {
+    const response = await fetch('https://api.groq.com/openai/v1/models', {
+      headers: { Authorization: `Bearer ${key}` },
+    });
+    if (!response.ok) return null;
+    const data = (await response.json()) as { data?: GroqModelRecord[] };
+    const models = (data.data || [])
+      .map((item) => item.id?.trim() || '')
+      .filter(Boolean);
+    const eligible = models.filter(
+      (id) => !/(whisper|tts|guard|embed|moderation)/i.test(id)
+    );
+    const textModels = eligible.filter((id) => !/vision-preview/i.test(id));
+    const available = textModels.length > 0 ? textModels : eligible;
+    return (
+      available.find((id) =>
+        ['8b', 'instant', 'llama-3.1', 'gemma'].some((term) =>
+          id.toLowerCase().includes(term)
+        )
+      ) ||
+      available[0] ||
+      null
+    );
+  } catch {
+    return null;
+  }
+}
+
 async function generateWithGroq(
   keys: string[],
   systemInstruction: string,
@@ -177,40 +248,48 @@ async function generateWithGroq(
   let lastError = 'Groq тимчасово недоступний.';
 
   for (const key of keys) {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 25000);
     try {
-      const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${key}`,
-        },
-        signal: controller.signal,
-        body: JSON.stringify({
-          model: 'llama-3.1-8b-instant',
-          messages: [
-            { role: 'system', content: systemInstruction },
-            { role: 'user', content: `Матеріал для аналізу:\n${rawText}` },
-          ],
-          response_format: { type: 'json_object' },
-          temperature: 0.2,
-        }),
-      });
-
-      if (!response.ok) {
-        lastError = `Groq HTTP ${response.status}: ${getGroqStatusLabel(response.status)}`;
+      let result = await requestGroqKnowledge(
+        key,
+        'llama-3.1-8b-instant',
+        systemInstruction,
+        rawText
+      );
+      if (result.status !== 200) {
+        const apiError =
+          isRecord(result.payload) && isRecord(result.payload.error)
+            ? result.payload.error
+            : {};
+        const message =
+          typeof apiError.message === 'string' ? apiError.message : '';
+        const isModelError =
+          result.status === 404 ||
+          (result.status === 400 &&
+            /model.{0,50}(not[ _-]?found|decommission\w*|does not exist)|(not[ _-]?found|decommission\w*).{0,50}model/i.test(
+              message
+            ));
+        if (isModelError) {
+          const discoveredModel = await discoverGroqKnowledgeModel(key);
+          if (discoveredModel && discoveredModel !== 'llama-3.1-8b-instant') {
+            result = await requestGroqKnowledge(
+              key,
+              discoveredModel,
+              systemInstruction,
+              rawText
+            );
+          }
+        }
+      }
+      if (result.status !== 200) {
+        lastError = `Groq HTTP ${result.status}: ${getGroqStatusLabel(result.status)}`;
         continue;
       }
 
-      const payload: unknown = await response.json().catch(() => null);
-      const generated = parseGeneratedText(extractGroqText(payload));
+      const generated = parseGeneratedText(extractGroqText(result.payload));
       if (generated) return { generated, error: '' };
       lastError = 'Groq returned an empty or invalid response';
     } catch {
       lastError = 'Groq request timed out or failed';
-    } finally {
-      clearTimeout(timeoutId);
     }
   }
 
@@ -234,12 +313,15 @@ async function generateWithGemini(
 ): Promise<{ generated?: GeneratedKnowledgeBase; error: string }> {
   let lastError = 'Gemini тимчасово недоступний.';
 
-  for (const key of keys) {
+  const request = async (
+    key: string,
+    model: string
+  ): Promise<{ status: number; payload: unknown }> => {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 25000);
     try {
       const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent?key=${encodeURIComponent(key)}`,
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -261,24 +343,64 @@ async function generateWithGemini(
           }),
         }
       );
-      const payload: unknown = await response.json().catch(() => null);
-      if (!response.ok) {
-        const error = isRecord(payload) && isRecord(payload.error)
-          ? payload.error
-          : {};
-        lastError =
-          (typeof error.message === 'string' && error.message) ||
-          `Gemini повернув HTTP ${response.status}.`;
-        continue;
-      }
-
-      const generated = parseGeneratedText(extractGeminiText(payload));
-      if (generated) return { generated, error: '' };
-      lastError = 'Gemini повернув порожню або некоректну базу знань.';
+      return {
+        status: response.status,
+        payload: await response.json().catch(() => null),
+      };
     } catch {
-      lastError = 'Не вдалося зв’язатися з Gemini.';
+      return { status: 0, payload: null };
     } finally {
       clearTimeout(timeoutId);
+    }
+  };
+
+  const discoverFlashModel = async (key: string): Promise<string | null> => {
+    try {
+      const response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`
+      );
+      if (!response.ok) return null;
+      const data = (await response.json()) as {
+        models?: Array<{
+          name?: string;
+          supportedGenerationMethods?: string[];
+        }>;
+      };
+      const model = data.models?.find(
+        (entry) =>
+          typeof entry.name === 'string' &&
+          entry.name.toLowerCase().includes('flash') &&
+          entry.supportedGenerationMethods?.includes('generateContent')
+      );
+      return model?.name?.replace(/^models\//, '') || null;
+    } catch {
+      return null;
+    }
+  };
+
+  for (const model of ['gemini-2.5-flash', 'gemini-2.0-flash']) {
+    for (const key of keys) {
+      let result = await request(key, model);
+      if (result.status === 404) {
+        const discoveredModel = await discoverFlashModel(key);
+        if (discoveredModel && discoveredModel !== model) {
+          result = await request(key, discoveredModel);
+        }
+      }
+
+      if (result.status === 200) {
+        const generated = parseGeneratedText(extractGeminiText(result.payload));
+        if (generated) return { generated, error: '' };
+        lastError = 'Gemini повернув порожню або некоректну базу знань.';
+      } else {
+        const error =
+          isRecord(result.payload) && isRecord(result.payload.error)
+            ? result.payload.error
+            : {};
+        lastError =
+          (typeof error.message === 'string' && error.message) ||
+          `Gemini повернув HTTP ${result.status}.`;
+      }
     }
   }
 

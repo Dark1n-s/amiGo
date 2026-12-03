@@ -77,6 +77,14 @@ interface GeminiModelEntry {
   supportedGenerationMethods?: string[];
 }
 
+interface GroqModelEntry {
+  id?: string;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 function getGroqKeys(env: Env): string[] {
   const sources = [
     env.GROQ_API_KEYS,
@@ -245,8 +253,8 @@ async function tryGroqGeneration(
 
   const requestWithKey = async (
     apiKey: string,
-    requestedModel: 'llama-3.1-8b-instant' | 'llama-3.3-70b-versatile'
-  ): Promise<{ reply?: string; model?: string; status?: number }> => {
+    requestedModel: string
+  ): Promise<{ reply?: string; model?: string; status?: number; error?: string }> => {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 7000);
 
@@ -272,6 +280,7 @@ async function tryGroqGeneration(
         choices?: Array<{
           message?: { content?: string };
         }>;
+        error?: { message?: string };
       } | null;
       if (response.ok) {
         const rawReply = data?.choices?.[0]?.message?.content?.trim() || '';
@@ -285,7 +294,10 @@ async function tryGroqGeneration(
         return { status: 200 };
       }
 
-      return { status: response.status };
+      return {
+        status: response.status,
+        error: data?.error?.message || '',
+      };
     } catch {
       return {};
     } finally {
@@ -301,28 +313,74 @@ async function tryGroqGeneration(
       continue;
     }
     if (
-      (result.status === 400 || result.status === 404) &&
-      modelName !== 'llama-3.3-70b-versatile'
+      result.status === 404 ||
+      (result.status === 400 &&
+        /model.{0,50}(not[ _-]?found|decommission\w*|does not exist)|(not[ _-]?found|decommission\w*).{0,50}model/i.test(
+          result.error || ''
+        ))
     ) {
-      const retry = await requestWithKey(apiKey, 'llama-3.3-70b-versatile');
-      if (retry.reply) return retry;
-      if (retry.status === 200) {
-        lastError = 'Groq returned an empty response';
-      } else if (typeof retry.status === 'number') {
-        lastError = `Groq HTTP ${retry.status}: ${getHttpStatusLabel(retry.status)}`;
-      } else {
-        lastError = 'Groq request timed out';
+      const discoveredModel = await discoverGroqModel(apiKey, modelName);
+      if (discoveredModel && discoveredModel !== modelName) {
+        const retry = await requestWithKey(apiKey, discoveredModel);
+        if (retry.reply) return retry;
+        if (retry.status === 200) {
+          lastError = 'Groq returned an empty response';
+        } else if (typeof retry.status === 'number') {
+          lastError = `Groq HTTP ${retry.status}: ${getHttpStatusLabel(retry.status)}`;
+        } else {
+          lastError = 'Groq request timed out';
+        }
+        continue;
       }
-      continue;
     }
     if (typeof result.status === 'number') {
-      lastError = `Groq HTTP ${result.status}: ${getHttpStatusLabel(result.status)}`;
+      lastError =
+        result.error ||
+        `Groq HTTP ${result.status}: ${getHttpStatusLabel(result.status)}`;
     } else {
       lastError = 'Groq request timed out';
     }
   }
 
   return { lastError };
+}
+
+async function discoverGroqModel(
+  apiKey: string,
+  requestedModel: string
+): Promise<string | null> {
+  try {
+    const response = await fetch('https://api.groq.com/openai/v1/models', {
+      headers: { Authorization: `Bearer ${apiKey}` },
+    });
+    if (!response.ok) return null;
+
+    const data = (await response.json()) as { data?: GroqModelEntry[] };
+    const models = (data.data || [])
+      .map((model) => model.id?.trim() || '')
+      .filter(Boolean);
+    const excluded = models.filter(
+      (id) => !/(whisper|tts|guard|embed|moderation)/i.test(id)
+    );
+    const textModels = excluded.length > 0
+      ? excluded.filter((id) => !/vision-preview/i.test(id))
+      : excluded;
+    const available = textModels.length > 0 ? textModels : excluded;
+    const preferredTokens =
+      requestedModel === 'llama-3.3-70b-versatile' ||
+      requestedModel === 'grok-3'
+        ? ['70b', 'versatile', 'llama-3.3', 'qwen']
+        : ['8b', 'instant', 'llama-3.1', 'gemma'];
+    return (
+      available.find((id) =>
+        preferredTokens.some((token) => id.toLowerCase().includes(token))
+      ) ||
+      available[0] ||
+      null
+    );
+  } catch {
+    return null;
+  }
 }
 
 function getHttpStatusLabel(status: number): string {
@@ -359,9 +417,8 @@ async function discoverAvailableGeminiModels(apiKey: string): Promise<string[]> 
       )
       .map((m) => String(m.name).replace(/^models\//, ''));
 
-    return candidates
-      .sort((a, b) => (a.includes('flash') ? 0 : 1) - (b.includes('flash') ? 0 : 1))
-      .slice(0, 4);
+    const flashModel = candidates.find((model) => model.includes('flash'));
+    return flashModel ? [flashModel] : [];
   } catch {
     return [];
   }
@@ -381,15 +438,19 @@ async function tryGeminiModel(
   let lastError = `Модель ${modelName} тимчасово недоступна.`;
   let lastStatus = 503;
 
-  for (const apiKey of geminiKeys) {
+  const requestModel = async (
+    apiKey: string,
+    requestedModel: string
+  ): Promise<{
+    reply?: string;
+    status: number;
+    error?: string;
+  }> => {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 12000);
-
     try {
-      const geminiResponse = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(
-          apiKey
-        )}`,
+      const response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${requestedModel}:generateContent?key=${encodeURIComponent(apiKey)}`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -406,54 +467,70 @@ async function tryGeminiModel(
           }),
         }
       );
-
-      clearTimeout(timeoutId);
-
-      if (geminiResponse.ok) {
-        const data = (await geminiResponse.json()) as {
-          candidates?: Array<{
-            content?: { parts?: Array<{ text?: string }> };
-          }>;
+      const payload: unknown = await response.json().catch(() => null);
+      if (!response.ok) {
+        const error =
+          isRecord(payload) && isRecord(payload.error)
+            ? payload.error
+            : {};
+        return {
+          status: response.status,
+          error:
+            typeof error.message === 'string'
+              ? error.message
+              : `Помилка моделі ${requestedModel} (HTTP ${response.status})`,
         };
+      }
 
-        const reply =
-          data.candidates?.[0]?.content?.parts
-            ?.map((part) => part.text || '')
-            .join('')
-            .trim() || '';
-        if (reply) return { reply };
-        lastError = `Модель ${modelName} повернула порожню відповідь.`;
-        lastStatus = 503;
+      const data = isRecord(payload) ? payload : {};
+      const candidates = Array.isArray(data.candidates) ? data.candidates : [];
+      const candidate = isRecord(candidates[0]) ? candidates[0] : {};
+      const content = isRecord(candidate.content) ? candidate.content : {};
+      const parts = Array.isArray(content.parts) ? content.parts : [];
+      const reply = parts
+        .map((part) =>
+          isRecord(part) && typeof part.text === 'string' ? part.text : ''
+        )
+        .join('')
+        .trim();
+      return { reply: reply || undefined, status: response.status };
+    } finally {
+      clearTimeout(timeoutId);
+    }
+  };
+
+  for (const apiKey of geminiKeys) {
+    try {
+      let result = await requestModel(apiKey, modelName);
+      if (result.reply) return { reply: result.reply };
+      if (result.status === 404) {
+        const [discoveredModel] = await discoverAvailableGeminiModels(apiKey);
+        if (discoveredModel && discoveredModel !== modelName) {
+          result = await requestModel(apiKey, discoveredModel);
+          if (result.reply) return { reply: result.reply };
+        }
+      }
+
+      lastError = result.error || `Модель ${modelName} повернула порожню відповідь.`;
+      lastStatus =
+        result.status === 429 || result.status === 503
+          ? result.status
+          : 502;
+      if (result.status === 404) {
+        lastStatus = 404;
         continue;
       }
 
-      const errData = (await geminiResponse.json().catch(() => null)) as {
-        error?: { message?: string };
-      } | null;
-
-      lastError =
-        errData?.error?.message ||
-        `Помилка моделі ${modelName} (HTTP ${geminiResponse.status})`;
-      lastStatus =
-        geminiResponse.status === 429 || geminiResponse.status === 503
-          ? geminiResponse.status
-          : 502;
-
-      if (geminiResponse.status === 404) {
-        return { lastError, lastStatus: 404 };
-      }
-
       const isRetryable =
-        geminiResponse.status === 401 ||
-        geminiResponse.status === 429 ||
-        geminiResponse.status === 403 ||
-        geminiResponse.status >= 500;
+        result.status === 401 ||
+        result.status === 429 ||
+        result.status === 403 ||
+        result.status >= 500;
 
       if (!isRetryable) {
         return { fatalError: lastError };
       }
     } catch {
-      clearTimeout(timeoutId);
       lastError = `Таймаут або мережевий збій моделі ${modelName}.`;
       lastStatus = 503;
     }
@@ -859,7 +936,7 @@ export async function onRequestPost(context: {
       ];
 
       const triedModels = new Set<string>();
-      const primaryChain = ['gemini-flash-lite-latest'];
+      const primaryChain = ['gemini-2.5-flash', 'gemini-2.0-flash'];
 
       for (const modelName of primaryChain) {
         triedModels.add(modelName);
