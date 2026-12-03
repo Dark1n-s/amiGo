@@ -44,6 +44,10 @@ function normalizeBot(raw: Partial<BotConfig>, index: number): BotConfig {
   return {
     ...fallback,
     ...raw,
+    model:
+      raw.model === 'grok-3' || raw.model === 'grok-3-mini'
+        ? raw.model
+        : 'grok-3-mini',
     id: raw.id || raw.publishedId || `bot_${crypto.randomUUID().slice(0, 8)}`,
     knowledgeBase: {
       ...fallback.knowledgeBase,

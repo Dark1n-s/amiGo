@@ -19,6 +19,7 @@ export interface ChatMessage {
   timestamp: string;
   provider?: 'grok' | 'gemini';
   isFallback?: boolean;
+  fallbackReason?: string;
 }
 
 export interface KnowledgeBase {

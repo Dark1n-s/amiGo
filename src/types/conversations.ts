@@ -7,6 +7,7 @@ export interface ConversationMessage {
   timestamp: number;
   provider?: 'grok' | 'gemini';
   isFallback?: boolean;
+  fallbackReason?: string;
 }
 
 export interface ConversationRecord {

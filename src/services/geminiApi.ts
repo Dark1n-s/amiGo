@@ -16,12 +16,14 @@ export interface PublicMessageResult {
   messageId?: string;
   provider?: 'grok' | 'gemini';
   isFallback?: boolean;
+  fallbackReason?: string;
 }
 
 export interface StudioMessageResult {
   reply: string;
   provider?: 'grok' | 'gemini';
   isFallback?: boolean;
+  fallbackReason?: string;
 }
 
 export interface GeneratedKnowledgeBase {

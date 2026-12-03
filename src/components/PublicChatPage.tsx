@@ -56,6 +56,7 @@ function toChatMessages(messages: ConversationMessage[]): ChatMessage[] {
     }),
     provider: message.provider,
     isFallback: message.isFallback,
+    fallbackReason: message.fallbackReason,
   }));
 }
 

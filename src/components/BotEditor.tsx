@@ -416,14 +416,23 @@ export function BotEditor({ bot, onUpdateBot }: BotEditorProps) {
               <label className="block text-xs font-medium text-stone-300 mb-1.5">
                 AI-двигун amiGo
               </label>
-              <div className={`${inputClass} flex items-center justify-between gap-3`}>
-                <span className="font-medium text-[#f7f4ee]">
-                  Grok (Primary)
-                </span>
-                <span className="text-xs text-stone-400">
-                  Gemini (Fallback)
-                </span>
-              </div>
+              <select
+                value={bot.model}
+                onChange={(event) =>
+                  onUpdateBot({ ...bot, model: event.target.value })
+                }
+                className={inputClass}
+              >
+                <option value="grok-3-mini">
+                  Швидкий стандарт (Grok 3 Mini)
+                </option>
+                <option value="grok-3">
+                  Поглиблений аналіз (Grok 3)
+                </option>
+              </select>
+              <p className="mt-1.5 text-[11px] text-stone-500">
+                Основний рушій: Grok · Автоматичний резерв: Gemini
+              </p>
             </div>
           </div>
 

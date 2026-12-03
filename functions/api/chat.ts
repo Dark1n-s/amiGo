@@ -8,10 +8,13 @@ interface KVNamespaceLike {
 interface Env {
   BOTS_KV?: KVNamespaceLike;
   DB?: D1DatabaseLike;
+  XAI_API_KEY?: string;
+  XAI_API_KEYS?: string;
   GROK_API_KEY?: string;
   GROK_API_KEYS?: string;
   GEMINI_API_KEY?: string;
   GEMINI_API_KEYS?: string;
+  [key: `XAI_API_KEY_${number}`]: string | undefined;
   [key: `GROK_API_KEY_${number}`]: string | undefined;
   [key: `GEMINI_API_KEY_${number}`]: string | undefined;
   TELEGRAM_BOT_TOKEN?: string;
@@ -31,6 +34,7 @@ interface ConversationMessage {
   timestamp: number;
   provider?: 'grok' | 'gemini';
   isFallback?: boolean;
+  fallbackReason?: string;
 }
 
 interface ConversationRow {
@@ -76,30 +80,47 @@ interface GeminiModelEntry {
   supportedGenerationMethods?: string[];
 }
 
-interface GrokModelEntry {
-  id?: string;
+function getGrokKeys(env: Env): string[] {
+  const sources = [
+    env.XAI_API_KEYS,
+    env.XAI_API_KEY,
+    env.GROK_API_KEYS,
+    env.GROK_API_KEY,
+    ...Array.from({ length: 5 }, (_, index) => env[`XAI_API_KEY_${index + 1}`]),
+    ...Array.from({ length: 5 }, (_, index) => env[`GROK_API_KEY_${index + 1}`]),
+  ];
+  const seen = new Set<string>();
+  const keys: string[] = [];
+
+  for (const source of sources) {
+    for (const key of (source || '').split(/[,\r\n]+/)) {
+      const cleanKey = key.trim();
+      if (cleanKey && !seen.has(cleanKey)) {
+        seen.add(cleanKey);
+        keys.push(cleanKey);
+      }
+    }
+  }
+
+  return keys;
 }
 
-function getShuffledKeys(
-  env: Env,
-  provider: 'GROK' | 'GEMINI',
-  rawPool?: string,
-  fallbackKey?: string
-): string[] {
-  const keys = [rawPool || '', fallbackKey || '']
-    .concat(
-      Object.entries(env)
-        .filter(
-          ([name]) =>
-            name.startsWith(`${provider}_API_KEY_`) &&
-            /^\d+$/.test(name.slice(`${provider}_API_KEY_`.length))
-        )
-        .map(([, value]) => (typeof value === 'string' ? value : ''))
-    )
+function getShuffledGeminiKeys(env: Env): string[] {
+  const keys = [
+    env.GEMINI_API_KEYS || '',
+    env.GEMINI_API_KEY || '',
+    ...Object.entries(env)
+      .filter(
+        ([name]) =>
+          name.startsWith('GEMINI_API_KEY_') &&
+          /^\d+$/.test(name.slice('GEMINI_API_KEY_'.length))
+      )
+      .map(([, value]) => (typeof value === 'string' ? value : '')),
+  ]
     .join(',')
-    .split(',')
-    .map((k) => k.trim())
-    .filter((k, index, values) => k.length > 0 && values.indexOf(k) === index);
+    .split(/[,\r\n]+/)
+    .map((key) => key.trim())
+    .filter((key, index, values) => key.length > 0 && values.indexOf(key) === index);
 
   for (let i = keys.length - 1; i > 0; i--) {
     const randomBuffer = new Uint32Array(1);
@@ -109,6 +130,23 @@ function getShuffledKeys(
   }
 
   return keys;
+}
+
+function normalizeGrokModel(model?: string): 'grok-3-mini' | 'grok-3' {
+  const cleanModel = typeof model === 'string' ? model.trim().toLowerCase() : '';
+  if (!cleanModel.startsWith('grok-')) return 'grok-3-mini';
+  if (cleanModel === 'grok-3-mini' || cleanModel.startsWith('grok-3-mini-')) {
+    return 'grok-3-mini';
+  }
+  if (
+    cleanModel === 'grok-3' ||
+    cleanModel.startsWith('grok-3-') ||
+    cleanModel.includes('deep') ||
+    cleanModel.includes('pro')
+  ) {
+    return 'grok-3';
+  }
+  return 'grok-3-mini';
 }
 
 function buildSystemInstruction(
@@ -165,19 +203,25 @@ function buildSuccessResponse(
     headers['X-AI-Fallback-Reason'] = fallbackReason.slice(0, 180);
   }
 
+  const isFallback = provider === 'gemini';
+  const safeFallbackReason = isFallback
+    ? fallbackReason || 'Grok unavailable'
+    : undefined;
+
   return new Response(
     JSON.stringify({
       reply,
       provider,
-      isFallback: provider === 'gemini',
+      isFallback,
+      ...(safeFallbackReason ? { fallbackReason: safeFallbackReason } : {}),
       ...(status ? { status } : {}),
       ...(messageId ? { messageId } : {}),
       meta: {
         provider,
-        isFallback: provider === 'gemini',
+        isFallback,
         model,
         latencyMs: Date.now() - startedAt,
-        fallbackReason: fallbackReason || null,
+        ...(safeFallbackReason ? { fallbackReason: safeFallbackReason } : {}),
       },
     }),
     {
@@ -187,49 +231,14 @@ function buildSuccessResponse(
   );
 }
 
-function scoreGrokModel(id: string): number {
-  const lower = id.toLowerCase();
-  if (lower.includes('grok-4')) return 0;
-  if (lower.includes('grok-3')) return 1;
-  if (lower.includes('grok')) return 2;
-  return 10;
-}
-
-async function discoverAvailableGrokModels(apiKey: string): Promise<string[]> {
-  try {
-    const response = await fetch('https://api.x.ai/v1/models', {
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-      },
-    });
-    if (!response.ok) return [];
-
-    const data = (await response.json()) as { data?: GrokModelEntry[] };
-    const candidates = (data.data || [])
-      .map((m) => String(m.id || ''))
-      .filter((id) => id.toLowerCase().includes('grok'));
-
-    return candidates
-      .sort((a, b) => scoreGrokModel(a) - scoreGrokModel(b))
-      .slice(0, 3);
-  } catch {
-    return [];
-  }
-}
-
 async function tryGrokGeneration(
   grokKeys: string[],
+  modelName: 'grok-3-mini' | 'grok-3',
   systemInstructionText: string,
   history: IncomingMessage[],
   userMessage: string
 ): Promise<{ reply?: string; model?: string; lastError?: string }> {
-  let firstMeaningfulError = '';
-  const discovered = await discoverAvailableGrokModels(grokKeys[0]);
-  const grokModels =
-    discovered.length > 0
-      ? discovered
-      : ['grok-4', 'grok-3-mini'];
-
+  let lastError = 'Grok is temporarily unavailable.';
   const messages = [
     { role: 'system', content: systemInstructionText },
     ...history.map((item) => ({
@@ -239,71 +248,96 @@ async function tryGrokGeneration(
     { role: 'user', content: userMessage.slice(0, 2000) },
   ];
 
-  for (const modelName of grokModels) {
-    for (const apiKey of grokKeys) {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 7000);
+  const requestWithKey = async (
+    apiKey: string,
+    requestedModel: 'grok-3-mini' | 'grok-3'
+  ): Promise<{ reply?: string; model?: string; status?: number }> => {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 7000);
 
-      try {
-        const response = await fetch(
-          'https://api.x.ai/v1/chat/completions',
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${apiKey}`,
-            },
-            signal: controller.signal,
-            body: JSON.stringify({
-              model: modelName,
-              messages,
-              temperature: 0.25,
-              frequency_penalty: 0.45,
-              presence_penalty: 0.25,
-              max_tokens: 380,
-            }),
-          }
-        );
+    try {
+      const response = await fetch('https://api.x.ai/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+        },
+        signal: controller.signal,
+        body: JSON.stringify({
+          model: requestedModel,
+          messages,
+          temperature: 0.25,
+          frequency_penalty: 0.45,
+          presence_penalty: 0.25,
+          max_tokens: 380,
+        }),
+      });
 
-        clearTimeout(timeoutId);
+      const data = (await response.json().catch(() => null)) as {
+        choices?: Array<{
+          message?: { content?: string };
+        }>;
+      } | null;
+      if (response.ok) {
+        const rawReply = data?.choices?.[0]?.message?.content?.trim() || '';
+        const cleanedReply = rawReply
+          .replace(/<think>[\s\S]*?<\/think>/gi, '')
+          .trim();
 
-        const data = (await response.json().catch(() => null)) as {
-          choices?: Array<{
-            message?: { content?: string };
-          }>;
-          error?: { message?: string };
-        } | null;
-        if (response.ok) {
-          const rawReply = data?.choices?.[0]?.message?.content?.trim() || '';
-          const cleanedReply = rawReply
-            .replace(/<think>[\s\S]*?<\/think>/gi, '')
-            .trim();
-
-          if (cleanedReply) {
-            return { reply: cleanedReply, model: modelName };
-          }
+        if (cleanedReply) {
+          return { reply: cleanedReply, model: requestedModel };
         }
-
-        const errMsg =
-          data?.error?.message ||
-          (response.ok
-            ? `Grok (${modelName}) повернув порожню відповідь.`
-            : '') ||
-          `Grok (${modelName}) HTTP ${response.status}`;
-
-        if (!firstMeaningfulError) {
-          firstMeaningfulError = errMsg;
-        }
-      } catch {
-        clearTimeout(timeoutId);
-        if (!firstMeaningfulError) {
-          firstMeaningfulError = `Таймаут Grok (${modelName}) понад 7 с.`;
-        }
+        return { status: 200 };
       }
+
+      return { status: response.status };
+    } catch {
+      return {};
+    } finally {
+      clearTimeout(timeoutId);
+    }
+  };
+
+  for (const apiKey of grokKeys) {
+    const result = await requestWithKey(apiKey, modelName);
+    if (result.reply) return result;
+    if (result.status === 200) {
+      lastError = 'Grok returned an empty response';
+      continue;
+    }
+    if (
+      (result.status === 400 || result.status === 404) &&
+      modelName !== 'grok-3-mini'
+    ) {
+      const retry = await requestWithKey(apiKey, 'grok-3-mini');
+      if (retry.reply) return retry;
+      if (retry.status === 200) {
+        lastError = 'Grok returned an empty response';
+      } else if (typeof retry.status === 'number') {
+        lastError = `Grok HTTP ${retry.status}: ${getHttpStatusLabel(retry.status)}`;
+      } else {
+        lastError = 'Grok request timed out';
+      }
+      continue;
+    }
+    if (typeof result.status === 'number') {
+      lastError = `Grok HTTP ${result.status}: ${getHttpStatusLabel(result.status)}`;
+    } else {
+      lastError = 'Grok request timed out';
     }
   }
 
-  return { lastError: firstMeaningfulError || 'Grok тимчасово недоступний.' };
+  return { lastError };
+}
+
+function getHttpStatusLabel(status: number): string {
+  if (status === 400) return 'Bad request';
+  if (status === 401) return 'Unauthorized';
+  if (status === 403) return 'Forbidden';
+  if (status === 404) return 'Model not found';
+  if (status === 429) return 'Rate limited';
+  if (status >= 500) return 'Server error';
+  return 'Request failed';
 }
 
 async function discoverAvailableGeminiModels(apiKey: string): Promise<string[]> {
@@ -480,18 +514,8 @@ export async function onRequestPost(context: {
   const startedAt = Date.now();
 
   try {
-    const grokKeys = getShuffledKeys(
-      context.env,
-      'GROK',
-      context.env.GROK_API_KEYS,
-      context.env.GROK_API_KEY
-    );
-    const geminiKeys = getShuffledKeys(
-      context.env,
-      'GEMINI',
-      context.env.GEMINI_API_KEYS,
-      context.env.GEMINI_API_KEY
-    );
+    const grokKeys = getGrokKeys(context.env);
+    const geminiKeys = getShuffledGeminiKeys(context.env);
 
     const body = (await context.request.json()) as {
       botId?: string;
@@ -755,6 +779,9 @@ export async function onRequestPost(context: {
           timestamp: Date.now(),
           provider,
           isFallback: provider === 'gemini',
+          ...(provider === 'gemini'
+            ? { fallbackReason: fallbackReason || 'Grok unavailable' }
+            : {}),
         });
         await saveConversation(
           context.env.DB,
@@ -798,11 +825,13 @@ export async function onRequestPost(context: {
 
     let lastErrorMessage = 'Усі провайдери ШІ тимчасово перевантажені.';
     let lastStatus = 503;
-    let grokSkipReason = grokKeys.length === 0 ? 'GROK_API_KEYS empty' : '';
+    let grokSkipReason =
+      grokKeys.length === 0 ? 'Missing Grok API key in env' : '';
 
     if (grokKeys.length > 0) {
       const grokResult = await tryGrokGeneration(
         grokKeys,
+        normalizeGrokModel(activeBot.model),
         systemInstructionText,
         safeHistory,
         userMessage
@@ -812,7 +841,7 @@ export async function onRequestPost(context: {
         return finishResponse(
           grokResult.reply,
           'grok',
-          grokResult.model || 'grok-4'
+          grokResult.model || 'grok-3-mini'
         );
       }
 

@@ -17,12 +17,15 @@ interface KVNamespaceLike {
 
 interface Env {
   TELEGRAM_BOT_TOKEN?: string;
+  XAI_API_KEY?: string;
+  XAI_API_KEYS?: string;
   GROK_API_KEY?: string;
   GROK_API_KEYS?: string;
   GEMINI_API_KEY?: string;
   GEMINI_API_KEYS?: string;
   DB?: D1DatabaseLike;
   BOTS_KV?: KVNamespaceLike;
+  [key: `XAI_API_KEY_${number}`]: string | undefined;
   [key: `GROK_API_KEY_${number}`]: string | undefined;
   [key: `GEMINI_API_KEY_${number}`]: string | undefined;
 }

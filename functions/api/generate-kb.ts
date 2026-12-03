@@ -1,10 +1,13 @@
 import type { KnowledgeBase } from '../../src/types/bot';
 
 interface Env {
+  XAI_API_KEY?: string;
+  XAI_API_KEYS?: string;
   GROK_API_KEY?: string;
   GROK_API_KEYS?: string;
   GEMINI_API_KEYS?: string;
   GEMINI_API_KEY?: string;
+  [key: `XAI_API_KEY_${number}`]: string | undefined;
   [key: `GROK_API_KEY_${number}`]: string | undefined;
   [key: `GEMINI_API_KEY_${number}`]: string | undefined;
 }
@@ -81,26 +84,44 @@ function sanitizeSuggestions(value: unknown): Suggestions {
   return suggestions;
 }
 
-function getProviderKeys(
-  env: Env,
-  provider: 'GROK' | 'GEMINI'
-): string[] {
-  const keys = [
-    provider === 'GROK' ? env.GROK_API_KEYS : env.GEMINI_API_KEYS,
-    provider === 'GROK' ? env.GROK_API_KEY : env.GEMINI_API_KEY,
+function collectKeys(sources: Array<string | undefined>): string[] {
+  const keys: string[] = [];
+  const seen = new Set<string>();
+  for (const source of sources) {
+    for (const value of (source || '').split(/[,\r\n]+/)) {
+      const key = value.trim();
+      if (key && !seen.has(key)) {
+        seen.add(key);
+        keys.push(key);
+      }
+    }
+  }
+  return keys;
+}
+
+function getGrokKeys(env: Env): string[] {
+  return collectKeys([
+    env.XAI_API_KEYS,
+    env.XAI_API_KEY,
+    env.GROK_API_KEYS,
+    env.GROK_API_KEY,
+    ...Array.from({ length: 5 }, (_, index) => env[`XAI_API_KEY_${index + 1}`]),
+    ...Array.from({ length: 5 }, (_, index) => env[`GROK_API_KEY_${index + 1}`]),
+  ]);
+}
+
+function getGeminiKeys(env: Env): string[] {
+  const keys = collectKeys([
+    env.GEMINI_API_KEYS,
+    env.GEMINI_API_KEY,
     ...Object.entries(env)
       .filter(
         ([name]) =>
-          name.startsWith(`${provider}_API_KEY_`) &&
-          /^\d+$/.test(name.slice(`${provider}_API_KEY_`.length))
+          name.startsWith('GEMINI_API_KEY_') &&
+          /^\d+$/.test(name.slice('GEMINI_API_KEY_'.length))
       )
       .map(([, value]) => (typeof value === 'string' ? value : '')),
-  ]
-    .join(',')
-    .split(',')
-    .map((key) => key.trim())
-    .filter((key, index, values) => key.length > 0 && values.indexOf(key) === index);
-
+  ]);
   for (let i = keys.length - 1; i > 0; i--) {
     const randomBuffer = new Uint32Array(1);
     crypto.getRandomValues(randomBuffer);
@@ -161,51 +182,55 @@ async function generateWithGrok(
 ): Promise<{ generated?: GeneratedKnowledgeBase; error: string }> {
   let lastError = 'Grok тимчасово недоступний.';
 
-  for (const model of ['grok-3-mini', 'grok-3']) {
-    for (const key of keys) {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 25000);
-      try {
-        const response = await fetch('https://api.x.ai/v1/chat/completions', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${key}`,
-          },
-          signal: controller.signal,
-          body: JSON.stringify({
-            model,
-            messages: [
-              { role: 'system', content: systemInstruction },
-              { role: 'user', content: `Матеріал для аналізу:\n${rawText}` },
-            ],
-            response_format: { type: 'json_object' },
-            temperature: 0.2,
-          }),
-        });
-        const payload: unknown = await response.json().catch(() => null);
-        if (!response.ok) {
-          const error = isRecord(payload) && isRecord(payload.error)
-            ? payload.error
-            : {};
-          lastError =
-            (typeof error.message === 'string' && error.message) ||
-            `Grok повернув HTTP ${response.status}.`;
-          continue;
-        }
+  for (const key of keys) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 25000);
+    try {
+      const response = await fetch('https://api.x.ai/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${key}`,
+        },
+        signal: controller.signal,
+        body: JSON.stringify({
+          model: 'grok-3-mini',
+          messages: [
+            { role: 'system', content: systemInstruction },
+            { role: 'user', content: `Матеріал для аналізу:\n${rawText}` },
+          ],
+          response_format: { type: 'json_object' },
+          temperature: 0.2,
+        }),
+      });
 
-        const generated = parseGeneratedText(extractGrokText(payload));
-        if (generated) return { generated, error: '' };
-        lastError = 'Grok повернув порожню або некоректну базу знань.';
-      } catch {
-        lastError = 'Не вдалося зв’язатися з Grok.';
-      } finally {
-        clearTimeout(timeoutId);
+      if (!response.ok) {
+        lastError = `Grok HTTP ${response.status}: ${getGrokStatusLabel(response.status)}`;
+        continue;
       }
+
+      const payload: unknown = await response.json().catch(() => null);
+      const generated = parseGeneratedText(extractGrokText(payload));
+      if (generated) return { generated, error: '' };
+      lastError = 'Grok returned an empty or invalid response';
+    } catch {
+      lastError = 'Grok request timed out or failed';
+    } finally {
+      clearTimeout(timeoutId);
     }
   }
 
   return { error: lastError };
+}
+
+function getGrokStatusLabel(status: number): string {
+  if (status === 400) return 'Bad request';
+  if (status === 401) return 'Unauthorized';
+  if (status === 403) return 'Forbidden';
+  if (status === 404) return 'Model not found';
+  if (status === 429) return 'Rate limited';
+  if (status >= 500) return 'Server error';
+  return 'Request failed';
 }
 
 async function generateWithGemini(
@@ -292,11 +317,11 @@ export async function onRequestPost(context: {
     );
   }
 
-  const grokKeys = getProviderKeys(context.env, 'GROK');
-  const geminiKeys = getProviderKeys(context.env, 'GEMINI');
+  const grokKeys = getGrokKeys(context.env);
+  const geminiKeys = getGeminiKeys(context.env);
   if (grokKeys.length === 0 && geminiKeys.length === 0) {
     return jsonResponse(
-      { error: 'На сервері не налаштовано ключі GROK_API_KEYS або GEMINI_API_KEYS.' },
+      { error: 'На сервері не налаштовано ключі Grok або Gemini.' },
       500
     );
   }
@@ -346,11 +371,15 @@ export async function onRequestPost(context: {
         ...grokResult.generated,
         provider: 'grok',
         isFallback: false,
+        meta: {
+          provider: 'grok',
+          isFallback: false,
+        },
       });
     }
     fallbackReason = grokResult.error;
   } else {
-    fallbackReason = 'GROK_API_KEYS empty';
+    fallbackReason = 'Missing Grok API key in env';
   }
 
   if (geminiKeys.length > 0) {
@@ -365,10 +394,25 @@ export async function onRequestPost(context: {
         provider: 'gemini',
         isFallback: true,
         fallbackReason,
+        meta: {
+          provider: 'gemini',
+          isFallback: true,
+          fallbackReason,
+        },
       });
     }
     return jsonResponse(
-      { error: geminiResult.error, provider: 'gemini', isFallback: true },
+      {
+        error: geminiResult.error,
+        provider: 'gemini',
+        isFallback: true,
+        fallbackReason,
+        meta: {
+          provider: 'gemini',
+          isFallback: true,
+          fallbackReason,
+        },
+      },
       502
     );
   }
