@@ -35,6 +35,7 @@ import {
 } from './services/geminiApi';
 import { LiveInboxModal } from './components/LiveInboxModal';
 import type { ConversationRecord } from './types/conversations';
+import { readApiResponseJson } from './utils/apiResponse';
 
 const STORAGE_KEY = 'amigo_bots_data_v1';
 
@@ -126,21 +127,31 @@ export function App() {
     email: string;
   } | null>(null);
   const [authLoading, setAuthLoading] = useState<boolean>(true);
+  const [apiError, setApiError] = useState<string | null>(null);
   const [conversations, setConversations] = useState<ConversationRecord[]>([]);
   const [isInboxOpen, setIsInboxOpen] = useState(false);
   const [inboxError, setInboxError] = useState<string | null>(null);
 
   const loadUserBots = async () => {
+    setApiError(null);
     try {
       const res = await fetch('/api/my-bots', { credentials: 'include' });
-      if (!res.ok) return;
-      const data = (await res.json()) as { bots?: Partial<BotConfig>[] };
+      const data = await readApiResponseJson<{
+        bots?: Partial<BotConfig>[];
+        error?: string;
+      }>(res);
+      if (!res.ok) {
+        throw new Error(data.error || 'Не вдалося завантажити ботів.');
+      }
       if (Array.isArray(data.bots) && data.bots.length > 0) {
         const normalized = normalizeBotsList(data.bots);
         setBots(normalized);
         setActiveBotId(normalized[0].id);
       }
-    } catch {
+    } catch (error) {
+      setApiError(
+        error instanceof Error ? error.message : 'Не вдалося завантажити ботів.'
+      );
     }
   };
 
@@ -162,13 +173,19 @@ export function App() {
       try {
         const res = await fetch('/api/auth/me', { credentials: 'include' });
         if (!res.ok) return;
-        const data = (await res.json()) as {
+        const data = await readApiResponseJson<{
           user?: { id: string; email: string } | null;
-        };
+        }>(res);
         if (data.user) {
           setCurrentUser(data.user);
           await loadUserBots();
         }
+      } catch (error) {
+        setApiError(
+          error instanceof Error
+            ? error.message
+            : 'Не вдалося перевірити авторизацію.'
+        );
       } finally {
         setAuthLoading(false);
       }
@@ -368,6 +385,34 @@ export function App() {
     );
   };
 
+  const handleRefreshTelegramStatus = async (): Promise<string | undefined> => {
+    const response = await fetch('/api/my-bots', { credentials: 'include' });
+    const data = await readApiResponseJson<{
+      bots?: Partial<BotConfig>[];
+      error?: string;
+    }>(response);
+    if (!response.ok || !Array.isArray(data.bots)) {
+      throw new Error(data.error || 'Не вдалося оновити статус Telegram.');
+    }
+
+    const refreshedBot = data.bots.find(
+      (bot) =>
+        bot.publishedId === activeBot.publishedId ||
+        bot.id === activeBot.publishedId ||
+        bot.id === activeBot.id
+    );
+    if (!refreshedBot) {
+      throw new Error('Бота не знайдено у хмарному сховищі.');
+    }
+
+    return refreshedBot.telegramChatId?.trim() || '';
+  };
+
+  const handleDisconnectTelegram = async (updatedBot: BotConfig) => {
+    const publishedId = await publishBotToKv(updatedBot);
+    handleUpdateBot({ ...updatedBot, publishedId });
+  };
+
   const handleLogout = async () => {
     try {
       await fetch('/api/auth/logout', {
@@ -452,6 +497,14 @@ export function App() {
       />
 
       <main className="animate-fade-up flex min-w-0 flex-1 flex-col">
+        {apiError && (
+          <div
+            role="alert"
+            className="border-b border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-950"
+          >
+            {apiError}
+          </div>
+        )}
         <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[#E4E4E0] bg-white px-4">
           <div className="min-w-0 flex items-center gap-3">
             <div className="min-w-0">
@@ -573,7 +626,12 @@ export function App() {
           </div>
         ) : (
           <div className="flex-1 overflow-y-auto bg-[#F7F7F5] p-4 sm:p-6">
-            <BotEditor bot={activeBot} onUpdateBot={handleUpdateBot} />
+            <BotEditor
+              bot={activeBot}
+              onUpdateBot={handleUpdateBot}
+              onRefreshTelegram={handleRefreshTelegramStatus}
+              onDisconnectTelegram={handleDisconnectTelegram}
+            />
           </div>
         )}
       </main>
@@ -607,7 +665,7 @@ export function App() {
                       Клієнтський портал та віджет
                     </h2>
                     {!isPublishing && !publishError && publishedClientUrl && (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#7fa885]/20 text-[#98b89c] border border-[#7fa885]/30">
+                      <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-900">
                         <span className="w-1.5 h-1.5 rounded-full bg-[#7fa885] animate-pulse" />
                         Cloudflare KV
                       </span>
@@ -629,16 +687,16 @@ export function App() {
               </button>
             </div>
 
-            <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-[#7fa885]/12 border border-[#7fa885]/25 text-xs text-[#c7dec9] leading-relaxed">
-              <ShieldCheck className="w-4 h-4 text-[#98b89c] shrink-0 mt-0.5" />
+            <div className="flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs leading-relaxed text-emerald-950">
+              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
               <span>
                 База знань зберігається виключно на сервері. У посилання та код
                 віджета передається лише короткий код — клієнт не бачить JSON.
               </span>
             </div>
 
-            <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-amber-500/10 border border-amber-400/25 text-xs text-amber-100/90 leading-relaxed">
-              <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
+            <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-xs leading-relaxed text-amber-950">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
               <span>
                 Переконайтеся, що в базі знань немає паролів, токенів чи закритих
                 персональних даних.
@@ -651,12 +709,12 @@ export function App() {
                 <span>Синхронізація бази знань із Cloudflare KV...</span>
               </div>
             ) : publishError ? (
-              <div className="p-3.5 rounded-2xl bg-rose-500/15 border border-rose-500/30 text-xs text-rose-200 space-y-2.5">
+              <div className="space-y-2.5 rounded-2xl border border-rose-200 bg-rose-50 p-3.5 text-xs text-rose-950">
                 <div>{publishError}</div>
                 <button
                   type="button"
                   onClick={() => handlePublishBot(activeBot)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-white font-semibold cursor-pointer"
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-rose-600 px-3 py-1.5 font-medium text-white transition-colors hover:bg-rose-700 cursor-pointer"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                   <span>Спробувати ще раз</span>
@@ -678,7 +736,7 @@ export function App() {
                     <button
                       type="button"
                       onClick={handleCopyPublishLink}
-                      className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#ebd4b0] to-[#c7a36e] hover:brightness-105 text-[#12110f] font-bold text-xs shrink-0 transition-all cursor-pointer"
+                      className="flex items-center gap-1.5 whitespace-nowrap px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#ebd4b0] to-[#c7a36e] hover:brightness-105 text-[#12110f] font-bold text-xs shrink-0 transition-all cursor-pointer"
                     >
                       {linkCopied ? (
                         <>
@@ -713,7 +771,7 @@ export function App() {
                     <button
                       type="button"
                       onClick={handleCopyEmbedCode}
-                      className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-[#f7f4ee] border border-white/15 font-bold text-xs shrink-0 transition-all cursor-pointer"
+                      className="flex items-center gap-1.5 whitespace-nowrap px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-[#f7f4ee] border border-white/15 font-bold text-xs shrink-0 transition-all cursor-pointer"
                     >
                       {embedCopied ? (
                         <>
@@ -764,7 +822,7 @@ export function App() {
             className="daylight-modal w-full max-w-lg rounded-2xl border border-[#E4E4E0] bg-white p-6 space-y-5 shadow-2xl animate-message-in max-h-[90vh] overflow-y-auto"
           >
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-rose-500/15 text-rose-300 border border-rose-400/25 flex items-center justify-center">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-rose-200 bg-rose-50 text-rose-700">
                 <AlertTriangle className="w-5 h-5" />
               </div>
               <h2
@@ -821,7 +879,7 @@ export function App() {
                 disabled={
                   deleteConfirmName.trim() !== botPendingDelete.botName.trim()
                 }
-                className="px-4 py-2 rounded-xl text-sm font-bold text-white bg-rose-600 hover:bg-rose-500 disabled:bg-rose-950/60 disabled:text-rose-200/50 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                className="whitespace-nowrap rounded-xl bg-rose-600 px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-rose-700 disabled:cursor-not-allowed disabled:bg-rose-950/60 disabled:text-rose-200/50 cursor-pointer"
               >
                 Видалити назавжди
               </button>

@@ -288,7 +288,7 @@ export function LandingPage({ onStart }: LandingPageProps) {
             <span className="hero-dot-grid absolute inset-0" />
           </div>
           <div className="relative z-10 min-w-0 w-full max-w-2xl animate-fade-up">
-            <div className="mb-7 inline-flex items-center gap-2.5 rounded-full border border-[#D8E3F8] bg-[#EEF4FF] px-4 py-1.5 text-xs font-bold tracking-[0.12em] text-[#2563EB] sm:text-sm">
+            <div className="mb-7 inline-flex items-center gap-2.5 rounded-full border border-[#D8E3F8] bg-[#EEF4FF] px-4 py-1.5 text-xs font-bold tracking-[0.12em] text-[#2857A7] sm:text-sm">
               <span className="animate-live-pulse h-1.5 w-1.5 rounded-full bg-[#2563EB]" />
               AI-КОНСУЛЬТАНТ ДЛЯ БІЗНЕСУ · GROQ + GEMINI
             </div>
@@ -540,7 +540,7 @@ export function LandingPage({ onStart }: LandingPageProps) {
                 <span aria-hidden="true" className="workflow-connector hidden lg:block" />
                 <div className="flex items-center justify-between">
                   <span className="font-mono text-xs font-semibold text-[#2563EB]">01 / IMPORT</span>
-                  <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#EEF4FF] text-[#2563EB]">
+                  <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#EEF4FF] text-[#2857A7]">
                     <Database className="h-6 w-6" />
                   </span>
                 </div>
@@ -572,7 +572,7 @@ export function LandingPage({ onStart }: LandingPageProps) {
                 />
                 <div className="flex items-center justify-between">
                   <span className="font-mono text-xs font-semibold text-[#2563EB]">02 / BRAND</span>
-                  <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#EEF4FF] text-[#2563EB]">
+                  <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#EEF4FF] text-[#2857A7]">
                     <Sparkles className="h-6 w-6" />
                   </span>
                 </div>
@@ -603,7 +603,7 @@ export function LandingPage({ onStart }: LandingPageProps) {
               <article className="relative card-lift rounded-2xl border border-[#E4E4E0] bg-white p-7 lg:p-9">
                 <div className="flex items-center justify-between">
                   <span className="font-mono text-xs font-semibold text-[#2563EB]">03 / EMBED</span>
-                  <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#EEF4FF] text-[#2563EB]">
+                  <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#EEF4FF] text-[#2857A7]">
                     <Code2 className="h-6 w-6" />
                   </span>
                 </div>
@@ -648,7 +648,7 @@ export function LandingPage({ onStart }: LandingPageProps) {
                 ].map((item) => (
                   <li key={item} className="flex items-center gap-2.5">
                     <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#EEF4FF]">
-                      <Check className="h-4 w-4 text-[#2563EB]" />
+                      <Check className="h-4 w-4 text-[#2857A7]" />
                     </span>
                     {item}
                   </li>
@@ -733,7 +733,7 @@ export function LandingPage({ onStart }: LandingPageProps) {
               >
                 <article className="card-lift rounded-2xl border border-[#E4E4E0] bg-white p-7 lg:p-9">
                   <div className="flex items-center justify-between">
-                    <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#EEF4FF] text-[#2563EB]">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#EEF4FF] text-[#2857A7]">
                       <Icon className="h-6 w-6" />
                     </div>
                     <span className="font-mono text-[11px] font-semibold tracking-wide text-[#8A8A84]">
@@ -837,7 +837,7 @@ export function LandingPage({ onStart }: LandingPageProps) {
             <a className="hover:text-[#2563EB]" href="#faq">FAQ</a>
           </nav>
           <div className="flex items-center gap-2.5 text-sm text-[#777772] md:justify-end">
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#EEF4FF] text-[#2563EB]">
+            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#EEF4FF] text-[#2857A7]">
               <Check className="h-5 w-5" />
             </span>
             Groq + Gemini · Cloudflare D1 + KV

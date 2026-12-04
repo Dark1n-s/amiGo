@@ -8,11 +8,13 @@ import type {
   ConversationRecord,
   ConversationStatus,
 } from '../types/conversations';
+import { readApiResponseJson } from '../utils/apiResponse';
 
 export interface PublicMessageResult {
   reply: string;
   status?: ConversationStatus;
   silent?: boolean;
+  humanActive?: boolean;
   messageId?: string;
   provider?: 'groq' | 'gemini';
   isFallback?: boolean;
@@ -46,12 +48,12 @@ export async function publishBotToKv(bot: BotConfig): Promise<string> {
     body: JSON.stringify({ bot }),
   });
 
-  const data = (await response.json()) as {
+  const data = await readApiResponseJson<{
     botId?: string;
     publishedId?: string;
     id?: string;
     error?: string;
-  };
+  }>(response);
 
   const assignedId = data.botId || data.publishedId || data.id;
 
@@ -76,7 +78,9 @@ export async function fetchPublicBotProfile(
       'X-Bot-Id': cleanId,
     },
   });
-  const data = (await response.json()) as PublicBotProfile & { error?: string };
+  const data = await readApiResponseJson<
+    PublicBotProfile & { error?: string }
+  >(response);
 
   if (!response.ok || !data.id) {
     throw new Error(data.error || 'Консультанта не знайдено.');
@@ -103,9 +107,9 @@ export async function sendStudioMessage(
     }),
   });
 
-  const data = (await response.json()) as StudioMessageResult & {
-    error?: string;
-  };
+  const data = await readApiResponseJson<
+    StudioMessageResult & { error?: string }
+  >(response);
 
   if (!response.ok || !data.reply) {
     throw new Error(data.error || 'Не вдалося отримати відповідь.');
@@ -122,13 +126,13 @@ export async function generateKnowledgeBaseFromText(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ rawText }),
   });
-  const data = (await response.json().catch(() => null)) as
-    | (GeneratedKnowledgeBase & { error?: string })
-    | null;
+  const data = await readApiResponseJson<
+    GeneratedKnowledgeBase & { error?: string }
+  >(response);
 
-  if (!data || !response.ok || !data.knowledgeBase) {
+  if (!response.ok || !data.knowledgeBase) {
     throw new Error(
-      data?.error || 'Не вдалося згенерувати базу знань.'
+      data.error || 'Не вдалося згенерувати базу знань.'
     );
   }
 
@@ -163,15 +167,20 @@ export async function sendPublicMessage(
     }),
   });
 
-  const data = (await response.json()) as PublicMessageResult & {
-    error?: string;
-  };
+  const data = await readApiResponseJson<
+    PublicMessageResult & { error?: string }
+  >(response);
 
-  if (!response.ok || (!data.reply && !data.silent)) {
+  const humanActive =
+    data.humanActive === true || data.status === 'human_active';
+
+  if (!response.ok || (!data.reply && !data.silent && !humanActive)) {
     throw new Error(data.error || 'Не вдалося отримати відповідь.');
   }
 
-  return data;
+  return humanActive
+    ? { ...data, status: 'human_active', silent: true }
+    : data;
 }
 
 export async function fetchPublicConversation(
@@ -184,12 +193,12 @@ export async function fetchPublicConversation(
 }> {
   const params = new URLSearchParams({ botId, sessionId });
   const response = await fetch(`/api/conversation-sync?${params}`);
-  const data = (await response.json()) as {
+  const data = await readApiResponseJson<{
     status?: ConversationStatus;
     messages?: ConversationRecord['messages'];
     visitorContact?: string | null;
     error?: string;
-  };
+  }>(response);
 
   if (!response.ok || !data.status || !Array.isArray(data.messages)) {
     throw new Error(data.error || 'Не вдалося оновити стан розмови.');
@@ -217,11 +226,11 @@ export async function savePublicVisitorContact(
       contact,
     }),
   });
-  const data = (await response.json()) as {
+  const data = await readApiResponseJson<{
     ok?: boolean;
     visitorContact?: string;
     error?: string;
-  };
+  }>(response);
 
   if (!response.ok || !data.ok || typeof data.visitorContact !== 'string') {
     throw new Error(data.error || 'Не вдалося передати контакт менеджеру.');
@@ -239,11 +248,11 @@ export async function requestPublicManager(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ botId, sessionId, action: 'escalate' }),
   });
-  const data = (await response.json()) as {
+  const data = await readApiResponseJson<{
     status?: ConversationStatus;
     messages?: ConversationRecord['messages'];
     error?: string;
-  };
+  }>(response);
 
   if (!response.ok || !data.status || !Array.isArray(data.messages)) {
     throw new Error(data.error || 'Не вдалося викликати менеджера.');
@@ -256,10 +265,10 @@ export async function fetchManagerConversations(): Promise<ConversationRecord[]>
   const response = await fetch('/api/conversations', {
     credentials: 'include',
   });
-  const data = (await response.json()) as {
+  const data = await readApiResponseJson<{
     conversations?: ConversationRecord[];
     error?: string;
-  };
+  }>(response);
 
   if (!response.ok || !Array.isArray(data.conversations)) {
     throw new Error(data.error || 'Не вдалося завантажити діалоги.');
@@ -279,10 +288,10 @@ export async function postManagerConversationAction(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ conversationId, action, message }),
   });
-  const data = (await response.json()) as {
+  const data = await readApiResponseJson<{
     conversation?: ConversationRecord;
     error?: string;
-  };
+  }>(response);
 
   if (!response.ok || !data.conversation) {
     throw new Error(data.error || 'Не вдалося оновити діалог.');

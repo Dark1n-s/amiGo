@@ -131,7 +131,7 @@ export function LiveInboxModal({
       >
         <header className="shrink-0 flex items-center justify-between gap-3 px-5 py-4 border-b border-[#E4E4E0]">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#EEF4FF] text-[#2563EB] border border-[#D8E3F8] flex items-center justify-center">
+            <div className="w-10 h-10 rounded-xl bg-[#EEF4FF] text-[#2857A7] border border-[#D8E3F8] flex items-center justify-center">
               <Headset className="w-5 h-5" />
             </div>
             <div>
@@ -158,18 +158,18 @@ export function LiveInboxModal({
 
         {(error || actionError) && (
           <div className="shrink-0 px-5 pt-3">
-            <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700">
+            <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-950">
               {actionError || error}
             </div>
           </div>
         )}
 
-        <div className="flex-1 min-h-0 grid grid-cols-1 grid-rows-[minmax(180px,34%)_minmax(0,1fr)] md:grid-rows-1 md:grid-cols-[250px_minmax(0,1fr)] xl:grid-cols-[260px_minmax(0,1fr)_240px]">
+        <div className="flex-1 min-h-0 grid grid-cols-1 grid-rows-[minmax(180px,34%)_minmax(0,1fr)] md:grid-rows-1 md:grid-cols-[320px_minmax(0,1fr)] xl:grid-cols-[320px_minmax(0,1fr)_240px]">
           <aside className="min-h-0 border-b md:border-b-0 md:border-r border-[#E4E4E0] flex flex-col">
             <div className="px-4 pb-2 pt-4 text-xs font-semibold text-[#141413]">
               Вхідні звернення <span className="font-mono text-[#777772]">({filteredConversations.length})</span>
             </div>
-            <div className="flex gap-1 px-3 pb-3">
+            <div className="flex flex-wrap gap-1.5 px-3 pb-3">
               {([
                 ['all', 'Усі'],
                 ['escalation', 'Ескалація'],
@@ -180,7 +180,7 @@ export function LiveInboxModal({
                   type="button"
                   onClick={() => setFilter(key)}
                   aria-pressed={filter === key}
-                  className={`rounded-full px-2 py-1 text-[10px] font-semibold transition-colors ${
+                  className={`inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
                     filter === key
                       ? 'bg-[#18181B] text-white'
                       : 'bg-[#F0EFEA] text-[#5C5C58] hover:text-[#141413]'
@@ -229,7 +229,7 @@ export function LiveInboxModal({
                           <span
                             className={`shrink-0 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
                               conversation.status === 'needs_human'
-                                ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                ? 'bg-rose-50 text-rose-900 border-rose-200'
                                 : conversation.status === 'human_active'
                                 ? 'bg-[#EEF4FF] text-[#2857A7] border-[#D8E3F8]'
                                 : 'bg-[#F0EFEA] text-[#777772] border-[#E4E4E0]'

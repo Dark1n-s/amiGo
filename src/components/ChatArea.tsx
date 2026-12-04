@@ -119,7 +119,15 @@ export function ChatArea({
         isFallback = result.isFallback === true;
         fallbackReason = result.fallbackReason;
         if (result.status) onChatStatusChange?.(result.status);
-        if (result.silent) return;
+        if (
+          result.silent ||
+          result.humanActive ||
+          result.status === 'human_active' ||
+          !replyText.trim()
+        ) {
+          onChatStatusChange?.('human_active');
+          return;
+        }
       } else if (studioBot) {
         const result = await sendStudioMessage(studioBot, messages, cleanText);
         replyText = result.reply;
@@ -267,7 +275,7 @@ export function ChatArea({
 
       {statusError && (
         <div className={`${horizontalPad} pt-2`}>
-          <div className="rounded-xl border border-rose-200 bg-rose-50 p-2.5 text-xs text-rose-700">
+          <div className="rounded-xl border border-rose-200 bg-rose-50 p-2.5 text-xs text-rose-950">
             {statusError}
           </div>
         </div>
@@ -275,7 +283,7 @@ export function ChatArea({
 
       <div className={`flex-1 overflow-y-auto ${horizontalPad} py-3 space-y-4`}>
         <div className="flex items-start gap-2.5 animate-message-in">
-          <div className="w-8 h-8 rounded-xl bg-[#EEF4FF] border border-[#D8E3F8] text-[#2563EB] font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">
+          <div className="w-8 h-8 rounded-xl bg-[#EEF4FF] border border-[#D8E3F8] text-[#2857A7] font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">
             {personaInitial}
           </div>
           <div className="rounded-2xl rounded-tl-sm border border-[#E4E4E0] bg-[#F4F4F1] px-3.5 py-3 max-w-[85%] text-[#141413]">
@@ -318,11 +326,11 @@ export function ChatArea({
                   <User className="w-4 h-4" />
                 </div>
               ) : isManager ? (
-                <div className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 bg-[#EEF4FF] border border-[#D8E3F8] text-[#2563EB]">
+                <div className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 bg-[#EEF4FF] border border-[#D8E3F8] text-[#2857A7]">
                   <Headset className="w-4 h-4" />
                 </div>
               ) : (
-                <div className="w-8 h-8 rounded-xl bg-[#EEF4FF] border border-[#D8E3F8] text-[#2563EB] font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">
+                <div className="w-8 h-8 rounded-xl bg-[#EEF4FF] border border-[#D8E3F8] text-[#2857A7] font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">
                   {personaInitial}
                 </div>
               )}
@@ -409,10 +417,10 @@ export function ChatArea({
 
         {isLoading && chatStatus !== 'human_active' && (
           <div className="flex items-start gap-2.5 animate-message-in">
-            <div className="w-8 h-8 rounded-xl bg-[#EEF4FF] border border-[#D8E3F8] text-[#2563EB] font-bold text-xs flex items-center justify-center shrink-0 animate-pulse">
+            <div className="w-8 h-8 rounded-xl bg-[#EEF4FF] border border-[#D8E3F8] text-[#2857A7] font-bold text-xs flex items-center justify-center shrink-0 animate-pulse">
               {personaInitial}
             </div>
-            <div className="rounded-2xl rounded-tl-sm border border-[#D8E3F8] bg-[#EEF4FF] px-3.5 py-3 text-xs text-[#2563EB] flex items-center gap-1.5">
+            <div className="rounded-2xl rounded-tl-sm border border-[#D8E3F8] bg-[#EEF4FF] px-3.5 py-3 text-xs text-[#2857A7] flex items-center gap-1.5">
               <span className="w-1.5 h-1.5 rounded-full bg-[#f3efe6] animate-bounce" />
               <span className="w-1.5 h-1.5 rounded-full bg-[#dfc296] animate-bounce [animation-delay:150ms]" />
               <span className="w-1.5 h-1.5 rounded-full bg-[#7fa885] animate-bounce [animation-delay:300ms]" />
@@ -423,9 +431,16 @@ export function ChatArea({
           </div>
         )}
 
+        {publicBotId &&
+          (chatStatus === 'needs_human' || chatStatus === 'human_active') && (
+            <div className="animate-message-in rounded-xl border border-[#E4E4E0] bg-white/80 px-3 py-2 text-xs text-[#5C5C58]">
+              Очікуємо відповідь менеджера...
+            </div>
+          )}
+
         {error && (
-          <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 flex items-start gap-2 text-xs text-rose-700 animate-message-in">
-            <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+          <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 flex items-start gap-2 text-xs text-rose-950 animate-message-in">
+            <AlertCircle className="w-4 h-4 text-rose-700 shrink-0 mt-0.5" />
             <span>{error}</span>
           </div>
         )}

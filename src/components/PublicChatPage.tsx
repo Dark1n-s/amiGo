@@ -217,7 +217,7 @@ export function PublicChatPage({
     return (
       <div className="public-chat flex h-screen items-center justify-center bg-[#F7F7F5] p-5 text-[#141413]">
         <div className="daylight-panel w-full max-w-md space-y-4 p-6 text-center">
-          <div className="w-11 h-11 rounded-2xl bg-rose-500/15 text-rose-400 border border-rose-400/25 flex items-center justify-center mx-auto">
+          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl border border-rose-200 bg-rose-50 text-rose-700">
             <AlertCircle className="w-5 h-5" />
           </div>
           <h1 className="text-base font-bold text-[#141413]">
@@ -376,7 +376,10 @@ export function PublicChatPage({
                       </button>
                     </div>
                     {contactError && (
-                      <p role="alert" className="text-xs text-rose-200">
+                      <p
+                        role="alert"
+                        className="rounded-lg border border-rose-200 bg-rose-50 p-2 text-xs text-rose-950"
+                      >
                         {contactError}
                       </p>
                     )}

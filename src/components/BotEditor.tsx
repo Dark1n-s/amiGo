@@ -17,6 +17,7 @@ import {
   MessageCircle,
   Sparkles,
   Loader2,
+  RefreshCw,
   X,
 } from 'lucide-react';
 import type {
@@ -44,9 +45,16 @@ const WIDGET_COLOR_PRESETS = [
 interface BotEditorProps {
   bot: BotConfig;
   onUpdateBot: (updatedBot: BotConfig) => void;
+  onRefreshTelegram: () => Promise<string | undefined>;
+  onDisconnectTelegram: (updatedBot: BotConfig) => Promise<void>;
 }
 
-export function BotEditor({ bot, onUpdateBot }: BotEditorProps) {
+export function BotEditor({
+  bot,
+  onUpdateBot,
+  onRefreshTelegram,
+  onDisconnectTelegram,
+}: BotEditorProps) {
   const [copied, setCopied] = useState(false);
   const [sectionFilter, setSectionFilter] = useState<
     'all' | 'persona' | 'knowledge' | 'branding' | 'telegram-json'
@@ -62,6 +70,11 @@ export function BotEditor({ bot, onUpdateBot }: BotEditorProps) {
     useState(false);
   const [aiImportError, setAiImportError] = useState<string | null>(null);
   const [aiImportSuccess, setAiImportSuccess] = useState(false);
+  const [telegramActionError, setTelegramActionError] = useState<string | null>(
+    null
+  );
+  const [isRefreshingTelegram, setIsRefreshingTelegram] = useState(false);
+  const [isDisconnectingTelegram, setIsDisconnectingTelegram] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const savedAccentColor = bot.widgetConfig?.accentColor || '';
   const widgetConfig: WidgetConfig = {
@@ -91,6 +104,39 @@ export function BotEditor({ bot, onUpdateBot }: BotEditorProps) {
   const isTelegramConnected = Boolean(bot.telegramChatId?.trim());
   const showSection = (section: NonNullable<typeof sectionFilter>) =>
     sectionFilter === 'all' || sectionFilter === section;
+
+  const handleRefreshTelegram = async () => {
+    setTelegramActionError(null);
+    setIsRefreshingTelegram(true);
+    try {
+      const telegramChatId = await onRefreshTelegram();
+      onUpdateBot({ ...bot, telegramChatId: telegramChatId || '' });
+    } catch (error) {
+      setTelegramActionError(
+        error instanceof Error
+          ? error.message
+          : 'Не вдалося оновити статус Telegram.'
+      );
+    } finally {
+      setIsRefreshingTelegram(false);
+    }
+  };
+
+  const handleDisconnectTelegram = async () => {
+    setTelegramActionError(null);
+    setIsDisconnectingTelegram(true);
+    try {
+      await onDisconnectTelegram({ ...bot, telegramChatId: '' });
+    } catch (error) {
+      setTelegramActionError(
+        error instanceof Error
+          ? error.message
+          : 'Не вдалося від’єднати Telegram.'
+      );
+    } finally {
+      setIsDisconnectingTelegram(false);
+    }
+  };
 
   const updateKb = <K extends keyof BotConfig['knowledgeBase']>(
     field: K,
@@ -328,7 +374,7 @@ export function BotEditor({ bot, onUpdateBot }: BotEditorProps) {
               setAiImportError(null);
               setIsAiImportOpen(true);
             }}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#D8E3F8] bg-[#EEF4FF] px-4 py-3 text-sm font-semibold text-[#2563EB] transition-all hover:border-[#B9CCF6] hover:bg-[#E6EEFF] cursor-pointer"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#D8E3F8] bg-[#EEF4FF] px-4 py-3 text-sm font-semibold text-[#2857A7] transition-all hover:border-[#B9CCF6] hover:bg-[#E6EEFF] cursor-pointer"
           >
             <Sparkles className="h-4 w-4" />
             AI-імпорт з тексту / прайсу
@@ -336,9 +382,9 @@ export function BotEditor({ bot, onUpdateBot }: BotEditorProps) {
           {aiImportSuccess && (
             <div
               role="status"
-              className="flex items-center gap-2 rounded-xl border border-[#7fa885]/25 bg-[#7fa885]/10 px-3 py-2 text-xs text-[#b8d2bb]"
+              className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-950"
             >
-              <Check className="h-4 w-4 shrink-0" />
+              <Check className="h-4 w-4 shrink-0 text-emerald-700" />
               Базу знань успішно згенеровано та імпортовано.
             </div>
           )}
@@ -367,15 +413,15 @@ export function BotEditor({ bot, onUpdateBot }: BotEditorProps) {
           </div>
         </div>
 
-        <div className={`rounded-2xl border border-[#F2D8A7] bg-[#FFF8E8] p-4 flex items-start gap-3.5 ${sectionFilter !== 'all' ? 'hidden' : ''}`}>
-          <div className="mt-0.5 shrink-0 rounded-xl bg-[#FFF0D0] p-2 text-[#B45309]">
+        <div className={`rounded-2xl border border-amber-200 bg-amber-50 p-4 flex items-start gap-3.5 ${sectionFilter !== 'all' ? 'hidden' : ''}`}>
+          <div className="mt-0.5 shrink-0 rounded-xl bg-amber-100 p-2 text-amber-700">
             <AlertTriangle className="w-4 h-4" />
           </div>
           <div className="space-y-1 text-xs leading-relaxed">
-            <div className="font-bold text-[#8A5A10]">
+            <div className="font-bold text-amber-950">
               Увага: не вписуйте конфіденційні дані
             </div>
-            <p className="text-[#5C5C58]">
+            <p className="text-amber-950">
               Уся інформація з полів нижче використовується для відповідей у
               публічному клієнтському чаті. Не додавайте сюди паролі, токени
               доступу, закриту фінансову звітність або персональні дані клієнтів.
@@ -616,15 +662,23 @@ export function BotEditor({ bot, onUpdateBot }: BotEditorProps) {
               <label className="block text-xs font-medium text-stone-300">
                 Числовий Chat ID менеджера
               </label>
-              {isTelegramConnected && (
-                <span
-                  role="status"
-                  className="inline-flex items-center gap-1 rounded-full border border-[#7fa885]/25 bg-[#7fa885]/10 px-2 py-1 text-[10px] font-medium text-[#b8d2bb]"
-                >
-                  <Check className="h-3 w-3" />
-                  Підключено
-                </span>
-              )}
+              <span
+                role="status"
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-semibold whitespace-nowrap ${
+                  isTelegramConnected
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-950'
+                    : 'border-amber-200 bg-amber-50 text-amber-950'
+                }`}
+              >
+                {isTelegramConnected ? (
+                  <>
+                    <Check className="h-3 w-3 text-emerald-700" />
+                    Підключено
+                  </>
+                ) : (
+                  'Не підключено'
+                )}
+              </span>
             </div>
             <input
               type="text"
@@ -635,13 +689,18 @@ export function BotEditor({ bot, onUpdateBot }: BotEditorProps) {
               placeholder="Наприклад, 123456789"
               className={inputClass}
             />
+            {isTelegramConnected && (
+              <div className="mt-2 inline-flex max-w-full items-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-mono text-[11px] text-emerald-950">
+                Chat ID: <span className="ml-1 truncate">{bot.telegramChatId}</span>
+              </div>
+            )}
             <div className="mt-3 flex flex-wrap items-center gap-3">
               {telegramConnectUrl ? (
                 <a
                   href={telegramConnectUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center rounded-xl border border-[#229ED9]/30 bg-[#229ED9]/15 px-3 py-2 text-xs font-semibold text-[#8bd2f4] transition-colors hover:bg-[#229ED9]/25"
+                  className="inline-flex items-center justify-center whitespace-nowrap rounded-xl border border-[#229ED9]/30 bg-[#229ED9]/15 px-3 py-2 text-xs font-semibold text-[#17658A] transition-colors hover:bg-[#229ED9]/25"
                 >
                   Підключити в 1 клік
                 </a>
@@ -654,7 +713,40 @@ export function BotEditor({ bot, onUpdateBot }: BotEditorProps) {
                   Для підключення налаштуйте VITE_TELEGRAM_BOT_USERNAME.
                 </p>
               ) : null}
+              <button
+                type="button"
+                onClick={() => void handleRefreshTelegram()}
+                disabled={
+                  !bot.publishedId ||
+                  isRefreshingTelegram ||
+                  isDisconnectingTelegram
+                }
+                className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E4E4E0] bg-white px-3 py-2 text-xs font-semibold text-[#5C5C58] transition-colors hover:bg-[#F0EFEA] disabled:opacity-50"
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${isRefreshingTelegram ? 'animate-spin' : ''}`}
+                />
+                Оновити статус
+              </button>
+              {isTelegramConnected && (
+                <button
+                  type="button"
+                  onClick={() => void handleDisconnectTelegram()}
+                  disabled={isRefreshingTelegram || isDisconnectingTelegram}
+                  className="inline-flex items-center justify-center whitespace-nowrap rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-950 transition-colors hover:bg-rose-100 disabled:opacity-50"
+                >
+                  {isDisconnectingTelegram ? 'Від’єднання...' : 'Від’єднати'}
+                </button>
+              )}
             </div>
+            {telegramActionError && (
+              <p
+                role="alert"
+                className="mt-2 rounded-lg border border-rose-200 bg-rose-50 p-2 text-xs text-rose-950"
+              >
+                {telegramActionError}
+              </p>
+            )}
             <p className="mt-2 text-xs leading-relaxed text-stone-400">
               Chat ID заповниться автоматично після підключення або його можна
               ввести вручну.
@@ -786,7 +878,7 @@ export function BotEditor({ bot, onUpdateBot }: BotEditorProps) {
                     type="button"
                     onClick={() => handleRemoveService(service.id)}
                     title="Видалити послугу"
-                    className="p-2 text-stone-400 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors cursor-pointer"
+                    className="p-2 text-stone-400 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -848,7 +940,7 @@ export function BotEditor({ bot, onUpdateBot }: BotEditorProps) {
                     type="button"
                     onClick={() => handleRemoveFaq(item.id)}
                     title="Видалити питання"
-                    className="p-2 text-stone-400 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors cursor-pointer"
+                    className="p-2 text-stone-400 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -870,7 +962,7 @@ export function BotEditor({ bot, onUpdateBot }: BotEditorProps) {
 
         <section className="glass-card rounded-2xl p-5 space-y-3">
           <div className="flex items-center gap-2.5 text-[#f7f4ee] font-semibold">
-            <div className="p-2 rounded-xl bg-rose-500/15 text-rose-400 border border-rose-400/20">
+            <div className="rounded-xl border border-rose-200 bg-rose-50 p-2 text-rose-700">
               <ShieldAlert className="w-4 h-4" />
             </div>
             <h2>Правила поведінки та обмеження ШІ</h2>
@@ -1009,7 +1101,7 @@ export function BotEditor({ bot, onUpdateBot }: BotEditorProps) {
               type="button"
               onClick={handleCopyJson}
               title="Скопіювати JSON"
-              className="flex items-center gap-1 text-xs bg-white/5 hover:bg-white/10 text-stone-200 border border-white/10 px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer"
+              className="flex items-center gap-1 whitespace-nowrap text-xs bg-white/5 hover:bg-white/10 text-stone-200 border border-white/10 px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer"
             >
               {copied ? (
                 <Check className="w-3.5 h-3.5 text-[#7fa885]" />
@@ -1023,7 +1115,7 @@ export function BotEditor({ bot, onUpdateBot }: BotEditorProps) {
               type="button"
               onClick={handleExportJson}
               title="Завантажити .json файл"
-              className="flex items-center gap-1 text-xs bg-white/5 hover:bg-white/10 text-stone-200 border border-white/10 px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer"
+              className="flex items-center gap-1 whitespace-nowrap text-xs bg-white/5 hover:bg-white/10 text-stone-200 border border-white/10 px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
               <span>Експорт</span>
@@ -1033,7 +1125,7 @@ export function BotEditor({ bot, onUpdateBot }: BotEditorProps) {
               type="button"
               onClick={() => fileInputRef.current?.click()}
               title="Імпортувати .json файл"
-              className="flex items-center gap-1 text-xs bg-[#dfc296]/15 hover:bg-[#dfc296]/25 text-[#dfc296] border border-[#dfc296]/30 px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer"
+              className="flex items-center gap-1 whitespace-nowrap text-xs bg-[#dfc296]/15 hover:bg-[#dfc296]/25 text-[#dfc296] border border-[#dfc296]/30 px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer"
             >
               <Upload className="w-3.5 h-3.5" />
               <span>Імпорт</span>
@@ -1050,7 +1142,7 @@ export function BotEditor({ bot, onUpdateBot }: BotEditorProps) {
         </div>
 
         {importError && (
-          <div className="px-4 py-2 bg-rose-500/15 border-b border-rose-500/25 text-xs text-rose-300">
+          <div className="border-b border-rose-200 bg-rose-50 px-4 py-2 text-xs text-rose-950">
             {importError}
           </div>
         )}
@@ -1130,7 +1222,7 @@ export function BotEditor({ bot, onUpdateBot }: BotEditorProps) {
               {aiImportError && (
                 <div
                   role="alert"
-                  className="rounded-xl border border-rose-500/25 bg-rose-500/10 px-3 py-2.5 text-xs text-rose-200"
+                  className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs text-rose-950"
                 >
                   {aiImportError}
                 </div>

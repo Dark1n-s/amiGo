@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { readApiResponseJson } from '../utils/apiResponse';
 
 declare global {
   interface Window {
@@ -56,10 +57,10 @@ export function GoogleAuthButton({ onSuccess, onError }: GoogleAuthButtonProps) 
               credentials: 'include',
               body: JSON.stringify({ credential: response.credential }),
             });
-            const data = (await res.json()) as {
+            const data = await readApiResponseJson<{
               user?: { id: string; email: string };
               error?: string;
-            };
+            }>(res);
 
             if (!res.ok || !data.user) {
               onErrorRef.current?.(data.error || 'Не вдалося увійти через Google.');
@@ -67,8 +68,12 @@ export function GoogleAuthButton({ onSuccess, onError }: GoogleAuthButtonProps) 
             }
 
             onSuccessRef.current(data.user);
-          } catch {
-            onErrorRef.current?.('Помилка з’єднання під час авторизації.');
+          } catch (error) {
+            onErrorRef.current?.(
+              error instanceof Error
+                ? error.message
+                : 'Помилка з’єднання під час авторизації.'
+            );
           } finally {
             setIsSubmitting(false);
           }
