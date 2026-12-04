@@ -468,8 +468,8 @@ export function BotEditor({
     'studio-field w-full rounded-xl px-3.5 py-2 text-sm placeholder:text-[#8A8A84] transition-all';
 
   return (
-    <div className="studio-editor mx-auto grid max-w-7xl grid-cols-1 items-start gap-6 animate-message-in lg:grid-cols-12">
-      <div className="lg:col-span-7 space-y-6">
+    <div className="studio-editor mx-auto grid w-full max-w-[1360px] grid-cols-1 items-start gap-5 animate-message-in xl:grid-cols-12">
+      <div className="min-w-0 space-y-6 xl:col-span-7">
         <div className="space-y-3">
           <button
             type="button"
@@ -477,7 +477,7 @@ export function BotEditor({
               setAiImportError(null);
               setIsAiImportOpen(true);
             }}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#D8E3F8] bg-[#EEF4FF] px-4 py-3 text-sm font-semibold text-[#2857A7] transition-all hover:border-[#B9CCF6] hover:bg-[#E6EEFF] cursor-pointer"
+            className="studio-secondary-button inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold"
           >
             <Sparkles className="h-4 w-4" />
             AI-імпорт з тексту / прайсу
@@ -491,7 +491,7 @@ export function BotEditor({
               Базу знань успішно згенеровано та імпортовано.
             </div>
           )}
-          <div className="flex flex-wrap gap-1.5 rounded-xl border border-[#E4E4E0] bg-white p-1.5">
+          <div className="daylight-scrollbar flex flex-nowrap gap-1.5 overflow-x-auto rounded-xl border border-[#DCDCD6] bg-white p-1.5 pb-2">
             {([
               ['all', 'Усі секції'],
               ['persona', '1. Персона та AI'],
@@ -504,10 +504,10 @@ export function BotEditor({
                 type="button"
                 onClick={() => setSectionFilter(key)}
                 aria-pressed={sectionFilter === key}
-                className={`rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
+                className={`min-h-11 shrink-0 whitespace-nowrap rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
                   sectionFilter === key
-                    ? 'bg-[#18181B] text-white'
-                    : 'text-[#5C5C58] hover:bg-[#F0EFEA] hover:text-[#141413]'
+                    ? 'bg-[#141413] text-white'
+                    : 'text-[#52524E] hover:bg-[#F1F0EC] hover:text-[#141413]'
                 }`}
               >
                 {label}
@@ -534,8 +534,8 @@ export function BotEditor({
 
         {showSection('persona') && (
         <section className="glass-card rounded-2xl p-5 space-y-4">
-          <div className="flex items-center gap-2.5 text-[#f7f4ee] font-semibold">
-            <div className="p-2 rounded-xl bg-[#dfc296]/15 text-[#dfc296] border border-[#dfc296]/25">
+          <div className="flex items-center gap-2.5 text-[#141413] font-semibold">
+            <div className="rounded-xl border border-slate-200 bg-slate-100 p-2 text-slate-800">
               <Bot className="w-4 h-4" />
             </div>
             <h2>Персона та режим інтелекту</h2>
@@ -605,15 +605,15 @@ export function BotEditor({
                 }
                 className={inputClass}
               >
-                <option value="llama-3.1-8b-instant">
-                  Швидкий стандарт (Groq · Llama 3.1 8B)
+                <option value="grok-3-mini">
+                  Швидкий стандарт (Grok 3 Mini)
                 </option>
-                <option value="llama-3.3-70b-versatile">
-                  Поглиблений аналіз (Groq · Llama 3.3 70B)
+                <option value="grok-3">
+                  Поглиблений аналіз (Grok 3)
                 </option>
               </select>
               <p className="mt-1.5 text-[11px] text-stone-500">
-                Основний рушій: Groq · Автоматичний резерв: Gemini
+                Основний рушій: Grok · Автоматичний резерв: Gemini
               </p>
             </div>
           </div>
@@ -637,7 +637,7 @@ export function BotEditor({
         {showSection('branding') && (
         <section className="glass-card rounded-2xl p-5 space-y-4">
           <div className="flex items-center gap-2.5 text-[#f7f4ee] font-semibold">
-            <div className="p-2 rounded-xl bg-[#dfc296]/15 text-[#dfc296] border border-[#dfc296]/25">
+            <div className="rounded-xl border border-slate-200 bg-slate-100 p-2 text-slate-800">
               <MessageCircle className="w-4 h-4" />
             </div>
             <h2>Дизайн віджета та брендинг</h2>
@@ -696,21 +696,11 @@ export function BotEditor({
                     type="button"
                     aria-pressed={isSelected}
                     onClick={() => updateWidgetConfig('position', position)}
-                    className={`rounded-xl border px-3 py-2 text-xs font-medium transition-colors ${
+                    className={`min-h-11 rounded-xl border px-3 py-2 text-xs font-medium transition-all ${
                       isSelected
-                        ? 'border-transparent'
-                        : 'border-white/10 bg-white/[0.03] text-stone-300 hover:bg-white/[0.07]'
+                        ? 'border-[#141413] bg-[#141413] text-white shadow-sm'
+                        : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
                     }`}
-                    style={
-                      isSelected
-                        ? {
-                            backgroundColor: widgetConfig.accentColor,
-                            color: getContrastTextColor(
-                              widgetConfig.accentColor
-                            ),
-                          }
-                        : undefined
-                    }
                   >
                     {label}
                   </button>
@@ -795,7 +785,7 @@ export function BotEditor({
                   type="button"
                   onClick={() => void handleDisconnectTelegram()}
                   disabled={isDisconnectingTelegram}
-                  className="inline-flex items-center justify-center whitespace-nowrap rounded-lg px-3 py-2 text-xs font-semibold text-slate-600 transition-colors hover:bg-white/70 hover:text-slate-900 disabled:opacity-50"
+                  className="studio-secondary-button inline-flex min-h-10 items-center justify-center whitespace-nowrap rounded-lg px-3 py-2 text-xs font-semibold disabled:opacity-50"
                 >
                   {isDisconnectingTelegram ? 'Відключення...' : 'Відключити'}
                 </button>
@@ -813,7 +803,7 @@ export function BotEditor({
                       href={telegramConnectUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#229ED9] px-4 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#168CC4]"
+                      className="inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-[#2563EB] bg-[#2563EB] px-4 py-3 text-sm font-semibold text-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#1D4ED8] hover:shadow-md active:translate-y-0"
                     >
                       <MessageCircle className="h-4 w-4" />
                       Підключити Telegram в 1 клік
@@ -822,7 +812,7 @@ export function BotEditor({
                     <button
                       type="button"
                       disabled
-                      className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#229ED9] px-4 py-3 text-sm font-semibold text-white opacity-60"
+                      className="inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-[#2563EB] bg-[#2563EB] px-4 py-3 text-sm font-semibold text-white opacity-60"
                     >
                       {isRefreshingTelegram ? (
                         <Loader2 className="h-4 w-4 animate-spin" />
@@ -840,7 +830,7 @@ export function BotEditor({
                       isRefreshingTelegram ||
                       isDisconnectingTelegram
                     }
-                    className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50"
+                    className="studio-secondary-button inline-flex min-h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-4 py-2.5 text-xs font-medium disabled:opacity-50"
                   >
                     <RefreshCw
                       className={`h-3.5 w-3.5 ${isRefreshingTelegram ? 'animate-spin' : ''}`}
@@ -860,7 +850,7 @@ export function BotEditor({
                     type="button"
                     aria-expanded={isManualChatIdOpen}
                     onClick={() => setIsManualChatIdOpen((open) => !open)}
-                    className="text-xs font-medium text-slate-600 underline decoration-slate-300 underline-offset-4 transition-colors hover:text-slate-900"
+                    className="min-h-10 text-xs font-medium text-[#2563EB] underline decoration-slate-300 underline-offset-4 transition-colors hover:text-[#1D4ED8]"
                   >
                     {isManualChatIdOpen
                       ? 'Сховати ручне введення'
@@ -888,7 +878,7 @@ export function BotEditor({
                           !manualTelegramChatId.trim() ||
                           isDisconnectingTelegram
                         }
-                        className="inline-flex items-center justify-center whitespace-nowrap rounded-lg bg-slate-800 px-3.5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-slate-900 disabled:cursor-not-allowed disabled:opacity-50"
+                        className="studio-primary-button inline-flex min-h-11 items-center justify-center whitespace-nowrap rounded-lg px-3.5 py-2.5 text-xs font-semibold disabled:opacity-50"
                       >
                         {isDisconnectingTelegram ? 'Збереження...' : 'Зберегти'}
                       </button>
@@ -913,7 +903,7 @@ export function BotEditor({
         <>
         <section className="glass-card rounded-2xl p-5 space-y-4">
           <div className="flex items-center gap-2.5 text-[#f7f4ee] font-semibold">
-            <div className="p-2 rounded-xl bg-[#7fa885]/15 text-[#98b89c] border border-[#7fa885]/25">
+            <div className="rounded-xl border border-slate-200 bg-slate-100 p-2 text-slate-800">
               <Building2 className="w-4 h-4" />
             </div>
             <h2>Профіль компанії</h2>
@@ -971,17 +961,17 @@ export function BotEditor({
         </section>
 
         <section className="glass-card rounded-2xl p-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5 text-[#f7f4ee] font-semibold">
-              <div className="p-2 rounded-xl bg-[#dfc296]/15 text-[#dfc296] border border-[#dfc296]/25">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-2.5 text-[#141413] font-semibold">
+              <div className="rounded-xl border border-slate-200 bg-slate-100 p-2 text-slate-800">
                 <Briefcase className="w-4 h-4" />
               </div>
-              <h2>Послуги та прайс-лист ({bot.knowledgeBase.services.length})</h2>
+              <h2 className="min-w-0">Послуги та прайс-лист ({bot.knowledgeBase.services.length})</h2>
             </div>
             <button
               type="button"
               onClick={handleAddService}
-              className="flex items-center gap-1.5 text-xs font-semibold bg-[#dfc296]/15 hover:bg-[#dfc296]/25 text-[#dfc296] border border-[#dfc296]/25 px-3 py-1.5 rounded-xl transition-all cursor-pointer"
+              className="studio-secondary-button inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-semibold"
             >
               <Plus className="w-4 h-4" />
               <span>Додати послугу</span>
@@ -1057,17 +1047,17 @@ export function BotEditor({
         </section>
 
         <section className="glass-card rounded-2xl p-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5 text-[#f7f4ee] font-semibold">
-              <div className="p-2 rounded-xl bg-[#7fa885]/15 text-[#98b89c] border border-[#7fa885]/25">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-2.5 text-[#141413] font-semibold">
+              <div className="rounded-xl border border-slate-200 bg-slate-100 p-2 text-slate-800">
                 <HelpCircle className="w-4 h-4" />
               </div>
-              <h2>Часті запитання — FAQ ({bot.knowledgeBase.faq.length})</h2>
+              <h2 className="min-w-0">Часті запитання — FAQ ({bot.knowledgeBase.faq.length})</h2>
             </div>
             <button
               type="button"
               onClick={handleAddFaq}
-              className="flex items-center gap-1.5 text-xs font-semibold bg-[#7fa885]/15 hover:bg-[#7fa885]/25 text-[#98b89c] border border-[#7fa885]/25 px-3 py-1.5 rounded-xl transition-all cursor-pointer"
+              className="studio-secondary-button inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-semibold"
             >
               <Plus className="w-4 h-4" />
               <span>Додати питання</span>
@@ -1133,10 +1123,10 @@ export function BotEditor({
         )}
       </div>
 
-      <div className="lg:col-span-5 lg:sticky lg:top-0 glass-card border-[#dfc296]/20 rounded-2xl overflow-hidden flex flex-col">
-        <section className="space-y-3 border-b border-white/10 p-4">
+      <div className="glass-card w-full max-w-full min-w-0 overflow-hidden rounded-2xl flex flex-col xl:sticky xl:top-0 xl:col-span-5">
+        <section className="space-y-3 border-b border-[#DCDCD6] p-4">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-[#f7f4ee]">
+            <h2 className="min-w-0 truncate text-sm font-semibold text-[#141413]">
               Віджет на сайті
             </h2>
             <button
@@ -1244,18 +1234,18 @@ export function BotEditor({
 
         {(sectionFilter === 'all' || sectionFilter === 'telegram-json') && (
         <>
-        <div className="px-4 py-3.5 border-b border-white/10 flex items-center justify-between gap-2 bg-gradient-to-r from-[#dfc296]/10 via-white/[0.02] to-transparent">
-          <div className="flex items-center gap-2 text-sm font-semibold text-[#f7f4ee]">
-            <FileJson className="w-4 h-4 text-[#dfc296]" />
-            <span>Живий JSON бази знань</span>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCDCD6] bg-[#F1F0EC] px-4 py-3.5">
+          <div className="flex min-w-0 items-center gap-2 text-sm font-semibold text-[#141413]">
+            <FileJson className="w-4 h-4 shrink-0 text-[#2563EB]" />
+            <span className="truncate">Живий JSON бази знань</span>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex max-w-full items-center gap-1.5 overflow-x-auto">
             <button
               type="button"
               onClick={handleCopyJson}
               title="Скопіювати JSON"
-              className="flex items-center gap-1 whitespace-nowrap text-xs bg-white/5 hover:bg-white/10 text-stone-200 border border-white/10 px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer"
+              className="studio-secondary-button inline-flex min-h-10 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs"
             >
               {copied ? (
                 <Check className="w-3.5 h-3.5 text-[#7fa885]" />
@@ -1269,7 +1259,7 @@ export function BotEditor({
               type="button"
               onClick={handleExportJson}
               title="Завантажити .json файл"
-              className="flex items-center gap-1 whitespace-nowrap text-xs bg-white/5 hover:bg-white/10 text-stone-200 border border-white/10 px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer"
+              className="studio-secondary-button inline-flex min-h-10 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs"
             >
               <Download className="w-3.5 h-3.5" />
               <span>Експорт</span>
@@ -1279,7 +1269,7 @@ export function BotEditor({
               type="button"
               onClick={() => fileInputRef.current?.click()}
               title="Імпортувати .json файл"
-              className="flex items-center gap-1 whitespace-nowrap text-xs bg-[#dfc296]/15 hover:bg-[#dfc296]/25 text-[#dfc296] border border-[#dfc296]/30 px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer"
+              className="studio-secondary-button inline-flex min-h-10 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs"
             >
               <Upload className="w-3.5 h-3.5" />
               <span>Імпорт</span>
@@ -1319,14 +1309,14 @@ export function BotEditor({
             aria-modal="true"
             aria-labelledby="ai-kb-import-title"
             onClick={(event) => event.stopPropagation()}
-            className="daylight-modal w-full max-h-[90vh] max-w-xl space-y-5 overflow-y-auto rounded-2xl border border-[#E4E4E0] bg-white p-5 shadow-2xl sm:p-7"
+            className="daylight-modal w-[calc(100vw-2rem)] max-h-[88dvh] max-w-xl space-y-5 overflow-y-auto rounded-2xl border border-[#E4E4E0] bg-white p-4 shadow-2xl sm:p-6"
           >
             <div className="flex items-start justify-between gap-4">
-              <div className="flex items-start gap-3">
+              <div className="flex min-w-0 items-start gap-3">
                 <div className="mt-0.5 rounded-xl border border-[#dfc296]/25 bg-[#dfc296]/15 p-2 text-[#dfc296]">
                   <Sparkles className="h-5 w-5" />
                 </div>
-                <div className="space-y-1">
+                <div className="min-w-0 space-y-1">
                   <h2
                     id="ai-kb-import-title"
                     className="text-base font-bold text-[#f7f4ee]"
@@ -1344,7 +1334,7 @@ export function BotEditor({
                 type="button"
                 onClick={() => setIsAiImportOpen(false)}
                 aria-label="Закрити AI-імпорт"
-                className="rounded-lg p-2 text-stone-400 transition-colors hover:bg-white/10 hover:text-white"
+                className="min-h-10 min-w-10 shrink-0 rounded-lg p-2 text-stone-400 transition-colors hover:bg-white/10 hover:text-white"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -1382,19 +1372,19 @@ export function BotEditor({
                 </div>
               )}
 
-              <div className="flex justify-end gap-2">
+              <div               className="flex flex-col-reverse justify-end gap-2 sm:flex-row">
                 <button
                   type="button"
                   onClick={() => setIsAiImportOpen(false)}
                   disabled={isGeneratingKnowledgeBase}
-                  className="rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2.5 text-xs font-medium text-stone-300 transition-colors hover:bg-white/[0.08] disabled:opacity-50"
+                  className="studio-secondary-button min-h-11 rounded-xl px-4 py-2.5 text-xs font-medium disabled:opacity-50"
                 >
                   Скасувати
                 </button>
                 <button
                   type="submit"
                   disabled={!aiImportText.trim() || isGeneratingKnowledgeBase}
-                  className="inline-flex items-center gap-2 rounded-lg bg-[#18181B] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#27272A] disabled:cursor-not-allowed disabled:bg-[#E4E4E0] disabled:text-[#8A8A84]"
+                  className="studio-primary-button inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 py-2.5 text-xs font-semibold disabled:cursor-not-allowed disabled:bg-[#E4E4E0] disabled:text-[#8A8A84]"
                 >
                   {isGeneratingKnowledgeBase ? (
                     <>

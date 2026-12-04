@@ -118,7 +118,7 @@ const FAQ_ITEMS = [
   {
     question: 'Що буде, якщо основний AI-провайдер недоступний?',
     answer:
-      'Запити спершу обробляє Groq. Якщо його ключі вичерпано або сервіс тимчасово недоступний, маршрутизатор автоматично переходить до пулу ключів Gemini.',
+      'Запити спершу обробляє Grok. Якщо його ключі вичерпано або сервіс тимчасово недоступний, маршрутизатор автоматично переходить до пулу ключів Gemini.',
   },
 ];
 
@@ -132,7 +132,7 @@ const ARCHITECTURE = [
   },
   {
     icon: Zap,
-    title: 'Groq Primary + Gemini Pool',
+    title: 'Grok Primary + Gemini Pool',
     detail:
       'Основний швидкий inference з автоматичним failover на пул ключів Gemini.',
     tag: 'AI ROUTING',
@@ -247,16 +247,16 @@ export function LandingPage({ onStart }: LandingPageProps) {
 
   return (
     <div className="min-h-screen overflow-x-hidden bg-[#F7F7F5] text-[#141413]">
-      <header className="sticky top-0 z-30 h-[72px] border-b border-[#E4E4E0] bg-white/85 backdrop-blur-md">
-        <div className="mx-auto flex h-full max-w-[1360px] items-center justify-between px-6 lg:px-10">
+      <header className="sticky top-0 z-30 h-16 border-b border-[#DCDCD6] bg-white/90 backdrop-blur-md md:h-[72px]">
+        <div className="mx-auto flex h-full max-w-[1360px] items-center justify-between px-4 md:px-6 lg:px-10">
           <a
             href="#top"
-            className="flex items-center gap-2 text-lg font-bold tracking-[-0.06em] text-[#141413]"
+            className="flex min-w-0 items-center gap-2 whitespace-nowrap text-xl font-bold tracking-tight text-[#141413]"
           >
             <BrandLogo size="sm" decorative />
             <span className="font-display text-xl font-bold">amiGo</span>
           </a>
-          <nav className="hidden items-center gap-8 text-[15px] font-semibold text-[#5C5C58] lg:flex">
+          <nav className="hidden items-center gap-8 text-[15px] font-semibold text-[#52524E] md:flex">
             <a className="transition-colors hover:text-[#141413]" href="#capabilities">
               Можливості
             </a>
@@ -273,15 +273,16 @@ export function LandingPage({ onStart }: LandingPageProps) {
           <button
             type="button"
             onClick={() => onStart('builder')}
-            className="rounded-lg bg-[#18181B] px-5 py-2.5 text-[15px] font-semibold text-white transition-colors hover:bg-[#27272A]"
+            className="studio-primary-button min-h-11 shrink-0 rounded-lg px-3 py-2 text-xs font-semibold sm:px-5 sm:py-2.5 sm:text-[15px]"
           >
-            Відкрити студію
+            <span className="sm:hidden">Студія</span>
+            <span className="hidden sm:inline">Відкрити студію</span>
           </button>
         </div>
       </header>
 
       <main id="top">
-        <section className="relative isolate mx-auto grid max-w-[1360px] items-center gap-12 px-6 pb-20 pt-16 sm:pt-20 lg:grid-cols-[1fr_1fr] lg:gap-16 lg:px-10 lg:pb-28 lg:pt-24">
+        <section className="relative isolate mx-auto grid max-w-[1360px] items-center gap-9 px-4 pb-14 pt-10 sm:gap-12 sm:px-6 sm:pt-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-16 lg:px-10 lg:pb-28 lg:pt-24">
           <div className="pointer-events-none absolute inset-0 z-0 overflow-hidden" aria-hidden="true">
             <span className="hero-ambient-orb absolute -left-40 -top-20 h-[36rem] w-[36rem] rounded-full" />
             <span className="hero-ambient-orb hero-ambient-orb-delayed absolute -right-36 top-10 h-[32rem] w-[32rem] rounded-full" />
@@ -290,13 +291,13 @@ export function LandingPage({ onStart }: LandingPageProps) {
           <div className="relative z-10 min-w-0 w-full max-w-2xl animate-fade-up">
             <div className="mb-7 inline-flex items-center gap-2.5 rounded-full border border-[#D8E3F8] bg-[#EEF4FF] px-4 py-1.5 text-xs font-bold tracking-[0.12em] text-[#2857A7] sm:text-sm">
               <span className="animate-live-pulse h-1.5 w-1.5 rounded-full bg-[#2563EB]" />
-              AI-КОНСУЛЬТАНТ ДЛЯ БІЗНЕСУ · GROQ + GEMINI
+              AI-КОНСУЛЬТАНТ ДЛЯ БІЗНЕСУ · GROK + GEMINI
             </div>
-            <h1 className="max-w-[760px] text-4xl font-extrabold leading-[1.14] tracking-[-0.065em] text-[#141413] sm:text-5xl lg:text-[54px]">
+            <h1 className="max-w-[760px] text-[28px] font-extrabold leading-[1.15] tracking-[-0.055em] text-[#141413] sm:text-5xl lg:text-[54px]">
               Клієнтський сервіс, який
             </h1>
             <div
-              className="mt-3 h-[50px] min-w-0 w-full overflow-hidden leading-[50px] sm:h-[62px] sm:leading-[62px] lg:h-[68px] lg:leading-[68px]"
+              className="mt-2 h-[40px] w-full max-w-full min-w-0 overflow-x-hidden overflow-y-hidden leading-[40px] sm:mt-3 sm:h-[52px] sm:leading-[52px] lg:h-[60px] lg:leading-[60px]"
               role="status"
               aria-live="polite"
               aria-label={DRUM_PHRASES[drumIndex % DRUM_PHRASES.length]}
@@ -322,7 +323,7 @@ export function LandingPage({ onStart }: LandingPageProps) {
                   <div
                     key={`${phrase}-${index}`}
                     style={{ top: `${index * 100}%` }}
-                    className="font-display absolute inset-x-0 flex h-full items-center whitespace-nowrap text-[clamp(0.9rem,3.4vw,2.4rem)] leading-[50px] tracking-[-0.06em] text-[#2563EB] sm:leading-[62px] lg:leading-[68px]"
+                    className="absolute inset-x-0 flex h-full items-center whitespace-nowrap font-sans text-[clamp(1.35rem,2.7vw,2.75rem)] font-extrabold leading-[40px] tracking-tight text-[#2563EB] sm:leading-[52px] lg:leading-[60px]"
                     aria-hidden={index !== drumIndex % (DRUM_PHRASES.length + 1)}
                   >
                     {phrase}
@@ -330,7 +331,7 @@ export function LandingPage({ onStart }: LandingPageProps) {
                 ))}
               </div>
             </div>
-            <p className="mt-6 max-w-2xl text-lg leading-relaxed text-[#5C5C58] lg:text-[19px]">
+            <p className="mt-5 max-w-2xl text-base leading-relaxed text-[#52524E] sm:mt-6 sm:text-lg lg:text-[19px]">
               Створіть AI-консультанта на основі ваших послуг і прайсу. Він
               відповідатиме клієнтам, збиратиме контакти та передаватиме важливі
               розмови команді.
@@ -339,27 +340,27 @@ export function LandingPage({ onStart }: LandingPageProps) {
               <button
                 type="button"
                 onClick={() => onStart('builder')}
-                className="inline-flex items-center gap-2.5 rounded-xl bg-[#18181B] px-7 py-4 text-base font-semibold text-white shadow-[0_8px_24px_-12px_rgba(24,24,27,0.55)] transition-all hover:-translate-y-0.5 hover:bg-[#27272A]"
+                className="studio-primary-button inline-flex min-h-11 items-center gap-2.5 whitespace-nowrap rounded-xl px-5 py-3 text-sm font-semibold shadow-[0_8px_24px_-12px_rgba(24,24,27,0.55)] sm:px-7 sm:py-4 sm:text-base"
               >
                 Створити бота безкоштовно
                 <ArrowRight className="h-4 w-4" />
               </button>
               <a
                 href="#architecture"
-                className="inline-flex items-center gap-2 px-3 py-4 text-base font-semibold text-[#5C5C58] transition-colors hover:text-[#141413]"
+                className="inline-flex min-h-11 items-center gap-2 whitespace-nowrap px-2 py-3 text-sm font-semibold text-[#52524E] transition-colors hover:text-[#141413] sm:px-3 sm:py-4 sm:text-base"
               >
                 Подивитись архітектуру
                 <ArrowDown className="h-4 w-4" />
               </a>
             </div>
-            <div className="mt-8 flex items-center gap-2.5 text-sm text-[#777772]">
+            <div className="mt-6 flex items-start gap-2.5 text-xs leading-relaxed text-[#52524E] sm:mt-8 sm:text-sm">
               <ShieldCheck className="h-5 w-5 text-[#2563EB]" />
               AI-ключі залишаються на сервері · налаштування у хмарі
             </div>
           </div>
 
-          <div className="relative z-10 mx-auto min-w-0 w-full max-w-[640px] animate-fade-up animate-fade-up-delay-1">
-            <div className="flex h-[640px] flex-col overflow-hidden rounded-[28px] border border-[#E4E4E0] bg-white shadow-[0_24px_70px_-38px_rgba(24,24,27,0.28)]">
+          <div className="relative z-10 mx-auto min-w-0 w-full max-w-full animate-fade-up animate-fade-up-delay-1 lg:max-w-[640px]">
+            <div className="flex h-[640px] w-full max-w-full flex-col overflow-hidden rounded-[28px] border border-[#E4E4E0] bg-white shadow-[0_24px_70px_-38px_rgba(24,24,27,0.28)]">
               <div className="flex h-[76px] shrink-0 items-center justify-between border-b border-[#E4E4E0] px-6">
                 <div className="flex min-w-0 items-center gap-3">
                   <BrandLogo size="sm" decorative />
@@ -379,14 +380,14 @@ export function LandingPage({ onStart }: LandingPageProps) {
               </div>
 
               <div className="flex h-[64px] shrink-0 items-center border-b border-[#E4E4E0] px-5">
-                <div className="flex flex-wrap gap-2">
+                <div className="daylight-scrollbar flex flex-nowrap gap-2 overflow-x-auto">
                   {(Object.keys(PRESETS) as PresetKey[]).map((key) => (
                     <button
                       key={key}
                       type="button"
                       onClick={() => choosePreset(key)}
                       aria-pressed={preset === key}
-                      className={`rounded-full border px-4 py-2 text-xs font-semibold transition-colors sm:text-sm ${
+                      className={`min-h-11 shrink-0 whitespace-nowrap rounded-full border px-4 py-2 text-xs font-semibold transition-colors sm:text-sm ${
                         preset === key
                           ? 'border-[#18181B] bg-[#18181B] text-white'
                           : 'border-[#E4E4E0] bg-white text-[#5C5C58] hover:bg-[#F7F7F5]'
@@ -469,13 +470,13 @@ export function LandingPage({ onStart }: LandingPageProps) {
                 <MousePointer2 className="h-4 w-4 text-[#2563EB]" />
                   Спробуйте сценарій
                 </div>
-                <div className="flex flex-wrap gap-2">
+                <div className="daylight-scrollbar flex flex-nowrap gap-2 overflow-x-auto sm:flex-wrap">
                   {demo.prompts.map((prompt, index) => (
                     <button
                       key={prompt}
                       type="button"
                       onClick={() => runScenario(index)}
-                      className="rounded-full border border-[#E4E4E0] bg-white px-4 py-2 text-left text-xs font-medium text-[#5C5C58] transition-colors hover:border-[#B9CCF6] hover:bg-[#F5F8FF] hover:text-[#2563EB] sm:text-sm"
+                      className="min-h-11 shrink-0 whitespace-nowrap rounded-full border border-[#E4E4E0] bg-white px-4 py-2 text-left text-xs font-medium text-[#5C5C58] transition-colors hover:border-[#B9CCF6] hover:bg-[#F5F8FF] hover:text-[#2563EB] sm:text-sm"
                     >
                       {prompt}
                     </button>
@@ -491,12 +492,12 @@ export function LandingPage({ onStart }: LandingPageProps) {
         </section>
 
         <section aria-label="Показники amiGo" className="border-y border-[#E4E4E0] bg-white">
-          <div className="mx-auto grid max-w-[1360px] grid-cols-2 divide-x divide-y divide-[#E4E4E0] px-6 py-10 lg:px-10 md:grid-cols-4 md:divide-y-0">
+          <div className="mx-auto grid max-w-[1360px] grid-cols-2 divide-x divide-y divide-[#E4E4E0] px-4 py-10 sm:px-6 lg:grid-cols-4 lg:px-10 lg:divide-y-0">
             {[
               ['< 1.2 сек', 'швидкість відповіді', Timer],
               ['24/7', 'без вихідних', Globe2],
               ['1 рядок', 'інтеграції <script>', Code2],
-              ['99.9%', 'відмовостійкість Groq + Gemini', Zap],
+              ['99.9%', 'відмовостійкість Grok + Gemini', Zap],
             ].map(([metric, label, Icon], index) => {
               const MetricIcon = Icon;
               return (
@@ -772,7 +773,7 @@ export function LandingPage({ onStart }: LandingPageProps) {
                       type="button"
                       onClick={() => setOpenFaqIndex(isOpen ? null : index)}
                       aria-expanded={isOpen}
-                      className="flex w-full items-center justify-between gap-6 py-6 text-left"
+                      className="flex min-h-11 w-full items-center justify-between gap-4 py-6 text-left"
                     >
                       <span className="text-[15px] font-semibold text-[#141413] lg:text-base">{question}</span>
                       <ChevronDown
@@ -811,7 +812,7 @@ export function LandingPage({ onStart }: LandingPageProps) {
               <button
                 type="button"
                 onClick={() => onStart('builder')}
-                className="inline-flex shrink-0 items-center gap-2.5 rounded-lg bg-white px-7 py-4 text-base font-semibold text-[#18181B] transition-colors hover:bg-[#F0EFEA]"
+                className="studio-secondary-button inline-flex min-h-11 shrink-0 items-center gap-2.5 whitespace-nowrap rounded-lg px-5 py-3 text-sm font-semibold sm:px-7 sm:py-4 sm:text-base"
               >
                 Відкрити студію
                 <ArrowRight className="h-4 w-4" />
@@ -840,7 +841,7 @@ export function LandingPage({ onStart }: LandingPageProps) {
             <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#EEF4FF] text-[#2857A7]">
               <Check className="h-5 w-5" />
             </span>
-            Groq + Gemini · Cloudflare D1 + KV
+            Grok + Gemini · Cloudflare D1 + KV
           </div>
           <p className="text-xs text-[#8A8A84] md:col-span-3 md:border-t md:border-[#E4E4E0] md:pt-6">
             amiGo · Хмарна платформа для клієнтських розмов

@@ -204,7 +204,7 @@ export function PublicChatPage({
 
   if (isLoading) {
     return (
-      <div className="public-chat flex h-screen items-center justify-center bg-[#F7F7F5] text-[#141413]">
+      <div className="public-chat flex h-[100dvh] items-center justify-center bg-[#F7F7F5] text-[#141413]">
         <div className="flex items-center gap-3 text-sm text-[#2563EB]">
           <Loader2 className="w-5 h-5 animate-spin" />
           <span>Підключення консультанта...</span>
@@ -215,7 +215,7 @@ export function PublicChatPage({
 
   if (loadError || !profile) {
     return (
-      <div className="public-chat flex h-screen items-center justify-center bg-[#F7F7F5] p-5 text-[#141413]">
+      <div className="public-chat flex h-[100dvh] items-center justify-center bg-[#F7F7F5] p-5 text-[#141413]">
         <div className="daylight-panel w-full max-w-md space-y-4 p-6 text-center">
           <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl border border-rose-200 bg-rose-50 text-rose-700">
             <AlertCircle className="w-5 h-5" />
@@ -241,14 +241,14 @@ export function PublicChatPage({
   }
 
   return (
-    <div className="public-chat flex h-screen flex-col overflow-hidden bg-[#F7F7F5] text-[#141413]">
+    <div className="public-chat flex h-[100dvh] flex-col overflow-hidden bg-[#F7F7F5] text-[#141413]">
       <header
         className={`shrink-0 border-b border-[#E4E4E0] bg-white ${
-          embed ? 'px-4 py-3' : 'px-6 py-3.5'
+          embed ? 'px-3 py-3 sm:px-4' : 'px-3 py-3 sm:px-6 sm:py-3.5'
         }`}
         style={{ borderBottomColor: `${accentColor}40` }}
       >
-        <div className="max-w-4xl mx-auto flex items-center justify-between gap-3">
+        <div className="mx-auto flex max-w-4xl items-center justify-between gap-2 sm:gap-3">
           <div className="flex min-w-0 items-center gap-3">
             <div
               className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-[#F7F7F5]"
@@ -339,7 +339,7 @@ export function PublicChatPage({
             chatStatus === 'needs_human' || chatStatus === 'human_active' ? (
               <div
                 className={`${
-                  embed ? 'mx-3.5 mb-2' : 'mx-6 mb-2'
+                  embed ? 'mx-3 mb-2 sm:mx-3.5' : 'mx-3 mb-2 sm:mx-6'
                 } rounded-xl border border-[#D8E3F8] bg-[#F5F8FF] p-3`}
               >
                 {visitorContact ? (
@@ -356,7 +356,7 @@ export function PublicChatPage({
                       Залиште контакт, щоб менеджер міг зв’язатися з вами, якщо
                       ви закриєте сторінку
                     </label>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                       <input
                         id="visitor-contact"
                         type="text"
@@ -370,7 +370,7 @@ export function PublicChatPage({
                       <button
                         type="submit"
                         disabled={!contactInput.trim() || isSavingContact}
-                        className="shrink-0 rounded-lg bg-[#18181B] px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#27272A] disabled:cursor-not-allowed disabled:opacity-40"
+                        className="min-h-11 shrink-0 whitespace-nowrap rounded-lg bg-[#18181B] px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#27272A] disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         {isSavingContact ? 'Надсилання...' : 'Надіслати'}
                       </button>

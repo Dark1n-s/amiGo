@@ -45,7 +45,7 @@ export function LiveInboxModal({
 }: LiveInboxModalProps) {
   const [filter, setFilter] = useState<'all' | 'escalation' | 'contact'>('all');
   const [selectedId, setSelectedId] = useState<string | null>(
-    initialConversationId || conversations[0]?.id || null
+    initialConversationId || null
   );
   const [reply, setReply] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
@@ -129,21 +129,21 @@ export function LiveInboxModal({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-[60] bg-black/40 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-2 backdrop-blur-sm sm:p-5"
     >
       <section
         role="dialog"
         aria-modal="true"
         aria-labelledby="live-inbox-title"
         onClick={(event) => event.stopPropagation()}
-        className="inbox-modal w-full max-w-7xl h-[min(90vh,820px)] rounded-2xl border border-[#E4E4E0] bg-white shadow-2xl overflow-hidden flex flex-col animate-message-in"
+        className="inbox-modal flex h-[min(88dvh,820px)] w-[calc(100vw-1rem)] max-w-7xl flex-col overflow-hidden rounded-2xl border border-[#E4E4E0] bg-white shadow-2xl animate-message-in sm:w-full"
       >
-        <header className="shrink-0 flex items-center justify-between gap-3 px-5 py-4 border-b border-[#E4E4E0]">
-          <div className="flex items-center gap-3">
+        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[#E4E4E0] px-3 py-3 sm:px-5 sm:py-4">
+          <div className="flex min-w-0 items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-[#EEF4FF] text-[#2857A7] border border-[#D8E3F8] flex items-center justify-center">
               <Headset className="w-5 h-5" />
             </div>
-            <div>
+            <div className="min-w-0">
               <h2
                 id="live-inbox-title"
                 className="text-base font-semibold text-[#141413]"
@@ -159,22 +159,22 @@ export function LiveInboxModal({
             type="button"
             onClick={onClose}
             aria-label="Закрити діалоги"
-            className="p-2 rounded-lg text-[#777772] hover:text-[#141413] hover:bg-[#F0EFEA] transition-colors cursor-pointer"
+            className="min-h-11 min-w-11 shrink-0 rounded-lg p-2 text-[#777772] hover:text-[#141413] hover:bg-[#F0EFEA] transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </header>
 
         {(error || actionError) && (
-          <div className="shrink-0 px-5 pt-3">
+          <div className="shrink-0 px-3 pt-3 sm:px-5">
             <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-950">
               {actionError || error}
             </div>
           </div>
         )}
 
-        <div className="flex-1 min-h-0 grid grid-cols-1 grid-rows-[minmax(180px,34%)_minmax(0,1fr)] md:grid-rows-1 md:grid-cols-[320px_minmax(0,1fr)] xl:grid-cols-[320px_minmax(0,1fr)_240px]">
-          <aside className="min-h-0 border-b md:border-b-0 md:border-r border-[#E4E4E0] flex flex-col">
+        <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-1 lg:grid-cols-[320px_minmax(0,1fr)] xl:grid-cols-[320px_minmax(0,1fr)_240px]">
+          <aside className={`${selectedId ? 'hidden lg:flex' : 'flex'} min-h-0 w-full flex-col border-[#E4E4E0] lg:w-80 lg:border-r`}>
             <div className="px-4 pb-2 pt-4 text-xs font-semibold text-[#141413]">
               Вхідні звернення <span className="font-mono text-[#777772]">({filteredConversations.length})</span>
             </div>
@@ -189,7 +189,7 @@ export function LiveInboxModal({
                   type="button"
                   onClick={() => setFilter(key)}
                   aria-pressed={filter === key}
-                  className={`inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
+                  className={`inline-flex min-h-10 shrink-0 items-center justify-center whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
                     filter === key
                       ? 'bg-[#18181B] text-white'
                       : 'bg-[#F0EFEA] text-[#5C5C58] hover:text-[#141413]'
@@ -288,11 +288,18 @@ export function LiveInboxModal({
             </div>
           </aside>
 
-          <div className="min-h-0 flex flex-col bg-white">
+          <div className={`${selectedId ? 'flex' : 'hidden lg:flex'} min-h-0 flex-col bg-white`}>
             {selectedConversation ? (
               <>
-                <div className="shrink-0 px-5 py-3 border-b border-[#E4E4E0] flex items-center justify-between gap-3">
+            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[#E4E4E0] px-3 py-3 sm:px-5">
                   <div className="min-w-0">
+                <button
+                  type="button"
+                  onClick={() => setSelectedId(null)}
+                  className="mb-2 inline-flex min-h-10 items-center whitespace-nowrap rounded-lg border border-[#DCDCD6] bg-white px-3 py-1.5 text-xs font-semibold text-[#141413] hover:bg-[#F1F0EC] lg:hidden"
+                >
+                  ← Усі діалоги
+                </button>
                     <h3 className="text-sm font-semibold text-[#141413] truncate">
                       {selectedConversation.visitor_label || 'Клієнт'}
                     </h3>
@@ -303,7 +310,7 @@ export function LiveInboxModal({
                         : ''}
                     </p>
                     {selectedVisitorContact && (
-                      <div className="mt-2 flex items-center gap-1.5">
+                      <div className="mt-2 flex min-w-0 items-center gap-1.5 rounded-lg bg-[#F1F0EC] px-2 py-1 lg:bg-transparent lg:px-0">
                         <span className="max-w-[220px] truncate rounded-full border border-[#D8E3F8] bg-[#EEF4FF] px-2.5 py-1 text-[10px] text-[#2857A7]">
                           Контакт: {selectedVisitorContact}
                         </span>
@@ -332,7 +339,7 @@ export function LiveInboxModal({
                     type="button"
                     onClick={handleRelease}
                     disabled={isSubmitting || selectedConversation.status === 'bot'}
-                    className="shrink-0 px-3 py-2 rounded-lg text-xs font-semibold text-[#5C5C58] bg-white hover:bg-[#F7F7F5] border border-[#E4E4E0] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                    className="min-h-11 shrink-0 whitespace-nowrap rounded-lg border border-[#DCDCD6] bg-white px-3 py-2 text-xs font-semibold text-[#141413] transition-colors hover:bg-[#F1F0EC] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     Повернути боту
                   </button>
@@ -347,7 +354,7 @@ export function LiveInboxModal({
                       }`}
                     >
                       <div
-                        className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 border ${
+                        className={`max-w-[86%] break-words rounded-2xl px-3.5 py-2.5 border sm:max-w-[75%] ${
                           message.role === 'user'
                             ? 'user-bubble-animated-border bg-[#18181B] border-[#18181B] text-white'
                             : message.role === 'manager'
@@ -389,7 +396,7 @@ export function LiveInboxModal({
 
                 <form
                   onSubmit={handleReply}
-                  className="shrink-0 p-3 sm:p-4 border-t border-[#E4E4E0] bg-white flex items-center gap-2"
+                  className="flex shrink-0 items-center gap-2 border-t border-[#E4E4E0] bg-white p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-4"
                 >
                   <input
                     type="text"
@@ -403,7 +410,7 @@ export function LiveInboxModal({
                     type="submit"
                     disabled={!reply.trim() || isSubmitting}
                     aria-label="Надіслати відповідь"
-                    className="p-2.5 rounded-xl bg-[#18181B] hover:bg-[#27272A] text-white disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                    className="min-h-11 min-w-11 rounded-xl bg-[#18181B] text-white hover:bg-[#27272A] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
                   >
                     <Send className="w-4 h-4" />
                   </button>

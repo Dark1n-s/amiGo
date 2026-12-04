@@ -16,6 +16,7 @@ import {
   RefreshCw,
   Code2,
   MessagesSquare,
+  Menu,
 } from 'lucide-react';
 import type { BotConfig } from './types/bot';
 import { createDefaultBot } from './data/defaultBot';
@@ -160,7 +161,9 @@ export function App() {
     () => !studioInboxDeepLink
   );
   const [activeBotId, setActiveBotId] = useState<string>(() => bots[0].id);
-  const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(true);
+  const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(
+    () => window.innerWidth >= 768
+  );
   const [activeTab, setActiveTab] = useState<'chat' | 'builder'>('chat');
 
   const [isPublishModalOpen, setIsPublishModalOpen] = useState<boolean>(false);
@@ -552,14 +555,25 @@ export function App() {
   }
 
   return (
-    <div className="flex h-screen overflow-hidden bg-[#F7F7F5] text-[#141413]">
+    <div className="flex h-dvh overflow-hidden bg-[#F7F7F5] text-[#141413]">
+      {isSidebarOpen && (
+        <button
+          type="button"
+          aria-label="Закрити меню"
+          onClick={() => setIsSidebarOpen(false)}
+          className="fixed inset-0 z-40 bg-black/40 backdrop-blur-xs md:hidden"
+        />
+      )}
       <Sidebar
         bots={safeBots}
         escalationCounts={escalationCounts}
         activeBotId={activeBot.id}
         isOpen={isSidebarOpen}
         onToggle={() => setIsSidebarOpen((prev) => !prev)}
-        onSelectBot={(id) => setActiveBotId(id)}
+        onSelectBot={(id) => {
+          setActiveBotId(id);
+          setIsSidebarOpen(false);
+        }}
         onCreateBot={handleCreateBot}
         onDeleteBot={handleDeleteBot}
         onGoHome={() => setShowLanding(true)}
@@ -574,67 +588,87 @@ export function App() {
             {apiError}
           </div>
         )}
-        <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[#E4E4E0] bg-white px-4">
-          <div className="min-w-0 flex items-center gap-3">
-            <div className="min-w-0">
-              <div className="flex items-center gap-2.5">
-                <h1 className="truncate text-sm font-semibold tracking-[-0.02em] text-[#141413]">
-                  {activeBot.botName}
-                </h1>
-                <span
-                  title={activeBot.model}
-                  className="hidden shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-[#E4E4E0] bg-[#F7F7F5] px-2 py-1 font-mono text-[9px] text-[#5C5C58] lg:inline-flex"
-                >
-                  <Sparkles className="h-3 w-3 text-[#2563EB]" />
-                  {activeBot.model}
-                </span>
+        <header className="z-10 flex shrink-0 flex-col border-b border-[#DCDCD6] bg-white md:h-14 md:flex-row md:items-center md:justify-between md:gap-3 md:px-4">
+          <div className="flex min-h-14 min-w-0 items-center justify-between gap-2 px-3 md:px-0">
+            <div className="flex min-w-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setIsSidebarOpen(true)}
+                aria-label="Відкрити меню"
+                className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg border border-[#DCDCD6] bg-white text-[#141413] hover:bg-[#F1F0EC] md:hidden"
+              >
+                <Menu className="h-5 w-5" />
+              </button>
+              <div className="min-w-0">
+                <div className="flex min-w-0 items-center gap-2">
+                  <h1 className="min-w-0 truncate text-sm font-semibold tracking-[-0.02em] text-[#141413]">
+                    {activeBot.botName}
+                  </h1>
+                  <span
+                    title={activeBot.model}
+                    className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-[#DCDCD6] bg-[#F7F7F5] px-2 py-1 font-mono text-[9px] text-[#52524E]"
+                  >
+                    <Sparkles className="h-3 w-3 text-[#2563EB]" />
+                    <span className="hidden sm:inline">{activeBot.model}</span>
+                    <span className="sm:hidden">AI</span>
+                  </span>
+                </div>
+                <p className="hidden truncate text-[10px] text-[#52524E] sm:block">
+                  {activeBot.knowledgeBase?.companyName || 'Компанія не вказана'}
+                </p>
               </div>
-              <p className="truncate text-[10px] text-[#777772]">
-                {activeBot.knowledgeBase?.companyName || 'Компанія не вказана'}
-              </p>
             </div>
+
+            <button
+              type="button"
+              onClick={handleOpenPublishModal}
+              className="studio-primary-button inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 text-xs font-semibold"
+            >
+              <Globe className="h-3.5 w-3.5" />
+              <span>Опублікувати</span>
+            </button>
           </div>
 
-          <div className="flex min-w-0 items-center gap-2">
-            <div className="flex items-center gap-0.5 rounded-lg border border-[#E4E4E0] bg-[#F7F7F5] p-1">
+          <div className="hidden min-w-0 items-center gap-2 md:flex">
+            <div className="flex items-center gap-0.5 rounded-lg border border-[#DCDCD6] bg-[#F7F7F5] p-1">
               <button
                 onClick={() => setActiveTab('chat')}
-                className={`flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                className={`flex min-h-10 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                   activeTab === 'chat'
                     ? 'bg-white text-[#141413] shadow-sm'
-                    : 'text-[#777772] hover:text-[#141413]'
+                    : 'text-[#52524E] hover:text-[#141413]'
                 }`}
                 aria-pressed={activeTab === 'chat'}
               >
                 <MessageSquare className="h-3.5 w-3.5" />
-                <span className="hidden md:inline">Тест чату</span>
+                <span>Тест чату</span>
               </button>
 
               <button
                 onClick={() => setActiveTab('builder')}
-                className={`flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                className={`flex min-h-10 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                   activeTab === 'builder'
                     ? 'bg-white text-[#141413] shadow-sm'
-                    : 'text-[#777772] hover:text-[#141413]'
+                    : 'text-[#52524E] hover:text-[#141413]'
                 }`}
                 aria-pressed={activeTab === 'builder'}
               >
                 <Settings2 className="h-3.5 w-3.5" />
-                <span className="hidden md:inline">Конструктор</span>
+                <span>Конструктор</span>
               </button>
               {currentUser && (
                 <button
                   type="button"
                   onClick={() => setIsInboxOpen(true)}
                   aria-pressed={isInboxOpen}
-                  className={`relative flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                  className={`relative flex min-h-10 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors ${
                     isInboxOpen
                       ? 'bg-white text-[#141413] shadow-sm'
-                      : 'text-[#777772] hover:text-[#141413]'
+                      : 'text-[#52524E] hover:text-[#141413]'
                   }`}
                 >
                   <MessagesSquare className="h-3.5 w-3.5 text-[#2563EB]" />
-                  <span className="hidden 2xl:inline">Діалоги клієнтів</span>
+                  <span>Діалоги клієнтів</span>
                   {needsHumanCount > 0 && (
                     <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-[#2563EB] px-1 text-[9px] font-bold text-white">
                       {needsHumanCount}
@@ -644,16 +678,7 @@ export function App() {
               )}
             </div>
 
-            <button
-              type="button"
-              onClick={handleOpenPublishModal}
-              className="flex shrink-0 items-center gap-1.5 rounded-lg bg-[#18181B] px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#27272A]"
-            >
-              <Globe className="h-3.5 w-3.5" />
-              <span>Опублікувати</span>
-            </button>
-
-            <div className="flex items-center gap-2 border-l border-[#E4E4E0] pl-2">
+            <div className="flex items-center gap-2 border-l border-[#DCDCD6] pl-2">
               {authLoading ? (
                 <span className="hidden text-[10px] text-[#777772] sm:inline">Перевірка...</span>
               ) : currentUser ? (
@@ -679,6 +704,74 @@ export function App() {
               )}
             </div>
           </div>
+          <nav className="flex min-h-14 items-center gap-1.5 overflow-x-auto border-t border-[#DCDCD6] px-3 py-2 md:hidden">
+            <button
+              type="button"
+              onClick={() => setActiveTab('chat')}
+              aria-pressed={activeTab === 'chat'}
+              className={`inline-flex min-h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-4 py-2 text-xs font-semibold ${
+                activeTab === 'chat'
+                  ? 'border-[#141413] bg-[#141413] text-white'
+                  : 'border-slate-300 bg-white text-slate-700'
+              }`}
+            >
+              <MessageSquare className="h-4 w-4" />
+              Тест чату
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('builder')}
+              aria-pressed={activeTab === 'builder'}
+              className={`inline-flex min-h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-4 py-2 text-xs font-semibold ${
+                activeTab === 'builder'
+                  ? 'border-[#141413] bg-[#141413] text-white'
+                  : 'border-slate-300 bg-white text-slate-700'
+              }`}
+            >
+              <Settings2 className="h-4 w-4" />
+              Конструктор
+            </button>
+            {currentUser && (
+              <button
+                type="button"
+                onClick={() => setIsInboxOpen(true)}
+                aria-pressed={isInboxOpen}
+                className={`inline-flex min-h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-4 py-2 text-xs font-semibold ${
+                  isInboxOpen
+                    ? 'border-[#141413] bg-[#141413] text-white'
+                    : 'border-slate-300 bg-white text-slate-700'
+                }`}
+              >
+                <MessagesSquare className="h-4 w-4" />
+                Діалоги
+                {needsHumanCount > 0 && (
+                  <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[#2563EB] px-1 text-[10px] text-white">
+                    {needsHumanCount}
+                  </span>
+                )}
+              </button>
+            )}
+            <div className="ml-auto shrink-0 border-l border-[#DCDCD6] pl-2">
+              {authLoading ? (
+                <span className="whitespace-nowrap px-2 text-[10px] text-[#52524E]">Перевірка...</span>
+              ) : currentUser ? (
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="min-h-10 whitespace-nowrap rounded-full border border-[#DCDCD6] bg-white px-4 py-2 text-xs font-semibold text-[#141413]"
+                >
+                  Вийти
+                </button>
+              ) : (
+                <GoogleAuthButton
+                  onSuccess={(user) => {
+                    setCurrentUser(user);
+                    void loadUserBots();
+                  }}
+                />
+              )}
+            </div>
+          </nav>
         </header>
 
         {activeTab === 'chat' ? (
@@ -722,16 +815,16 @@ export function App() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="daylight-modal w-full max-h-[90vh] max-w-lg space-y-5 overflow-y-auto rounded-2xl border border-[#E4E4E0] bg-white p-6 shadow-2xl animate-message-in"
+            className="daylight-modal w-[calc(100vw-2rem)] max-h-[88dvh] max-w-lg space-y-5 overflow-y-auto rounded-2xl border border-[#E4E4E0] bg-white p-4 shadow-2xl animate-message-in sm:p-6"
           >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-[#dfc296]/15 text-[#dfc296] border border-[#dfc296]/25 flex items-center justify-center">
                   <Globe className="w-5 h-5" />
                 </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h2 className="text-base font-bold text-[#f7f4ee]">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="min-w-0 text-base font-bold text-[#f7f4ee]">
                       Клієнтський портал та віджет
                     </h2>
                     {!isPublishing && !publishError && publishedClientUrl && (
@@ -741,7 +834,7 @@ export function App() {
                       </span>
                     )}
                   </div>
-                  <p className="text-xs text-stone-400 mt-0.5">
+                  <p className="mt-0.5 truncate text-xs text-stone-400">
                     Інтеграція для «
                     {activeBot.knowledgeBase?.companyName || activeBot.botName}»
                   </p>
@@ -751,7 +844,7 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setIsPublishModalOpen(false)}
-                className="p-1.5 rounded-lg text-stone-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                className="min-h-10 min-w-10 shrink-0 rounded-lg p-1.5 text-stone-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -796,17 +889,17 @@ export function App() {
                   <label className="block text-xs font-medium text-stone-300">
                     1. Пряме посилання на чат (для соцмереж та месенджерів)
                   </label>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-col gap-2 sm:flex-row">
                     <input
                       type="text"
                       readOnly
                       value={publishedClientUrl}
-                      className="flex-1 bg-[#0e0d0c] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs font-mono text-[#dfc296] focus:outline-none"
+                      className="w-full min-w-0 flex-1 bg-[#0e0d0c] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs font-mono text-[#dfc296] focus:outline-none"
                     />
                     <button
                       type="button"
                       onClick={handleCopyPublishLink}
-                      className="flex items-center gap-1.5 whitespace-nowrap px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#ebd4b0] to-[#c7a36e] hover:brightness-105 text-[#12110f] font-bold text-xs shrink-0 transition-all cursor-pointer"
+                      className="studio-secondary-button flex min-h-11 w-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-4 py-2.5 text-xs font-bold sm:w-auto"
                     >
                       {linkCopied ? (
                         <>
@@ -831,17 +924,17 @@ export function App() {
                       <code className="text-[#dfc296]">&lt;/body&gt;</code>)
                     </span>
                   </label>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-col gap-2 sm:flex-row">
                     <input
                       type="text"
                       readOnly
                       value={embedWidgetCode}
-                      className="flex-1 bg-[#0e0d0c] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs font-mono text-[#98b89c] focus:outline-none"
+                      className="w-full min-w-0 flex-1 bg-[#0e0d0c] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs font-mono text-[#98b89c] focus:outline-none"
                     />
                     <button
                       type="button"
                       onClick={handleCopyEmbedCode}
-                      className="flex items-center gap-1.5 whitespace-nowrap px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-[#f7f4ee] border border-white/15 font-bold text-xs shrink-0 transition-all cursor-pointer"
+                      className="studio-secondary-button flex min-h-11 w-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-4 py-2.5 text-xs font-bold sm:w-auto"
                     >
                       {embedCopied ? (
                         <>
@@ -860,7 +953,7 @@ export function App() {
               </div>
             )}
 
-            <div className="pt-3 border-t border-white/10 flex items-center justify-between">
+            <div className="flex flex-col justify-between gap-3 border-t border-white/10 pt-3 sm:flex-row sm:items-center">
               <span className="text-xs text-stone-500">
                 Зміни в конструкторі оновлюються миттєво
               </span>
@@ -869,7 +962,7 @@ export function App() {
                   href={publishedClientUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="flex items-center gap-1.5 text-xs font-semibold text-[#dfc296] hover:text-[#f3efe6] transition-colors"
+                  className="inline-flex min-h-10 items-center gap-1.5 whitespace-nowrap text-xs font-semibold text-[#2563EB] hover:text-[#1D4ED8] transition-colors"
                 >
                   <span>Відкрити портал клієнта</span>
                   <ExternalLink className="w-3.5 h-3.5" />
@@ -889,21 +982,21 @@ export function App() {
             aria-modal="true"
             aria-labelledby="delete-bot-title"
             onClick={(event) => event.stopPropagation()}
-            className="daylight-modal w-full max-w-lg rounded-2xl border border-[#E4E4E0] bg-white p-6 space-y-5 shadow-2xl animate-message-in max-h-[90vh] overflow-y-auto"
+            className="daylight-modal w-[calc(100vw-2rem)] max-h-[88dvh] max-w-lg space-y-5 overflow-y-auto rounded-2xl border border-[#E4E4E0] bg-white p-4 shadow-2xl animate-message-in sm:p-6"
           >
-            <div className="flex items-center gap-3">
+            <div className="flex min-w-0 items-center gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-rose-200 bg-rose-50 text-rose-700">
                 <AlertTriangle className="w-5 h-5" />
               </div>
               <h2
                 id="delete-bot-title"
-                className="text-base font-bold text-[#f7f4ee]"
+                className="min-w-0 text-base font-bold text-[#141413]"
               >
                 Видалити бота назавжди?
               </h2>
             </div>
 
-            <p className="text-sm text-stone-300 leading-relaxed">
+            <p className="text-sm leading-relaxed text-stone-300">
               Цю дію неможливо скасувати. Буде назавжди видалено конфігурацію
               бота, базу знань, публічне посилання на чат і вбудований віджет.
             </p>
@@ -931,7 +1024,7 @@ export function App() {
                 value={deleteConfirmName}
                 onChange={(event) => setDeleteConfirmName(event.target.value)}
                 placeholder={botPendingDelete.botName}
-                className="w-full bg-[#0e0d0c] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-[#f7f4ee] placeholder:text-stone-600 focus:outline-none focus:border-[#dfc296]/50"
+                className="w-full min-w-0 bg-[#0e0d0c] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-[#f7f4ee] placeholder:text-stone-600 focus:outline-none focus:border-[#dfc296]/50"
               />
             </div>
 
@@ -939,7 +1032,7 @@ export function App() {
               <button
                 type="button"
                 onClick={handleCancelDeleteBot}
-                className="px-4 py-2 rounded-xl text-sm font-semibold text-stone-300 bg-white/8 hover:bg-white/15 border border-white/10 transition-colors cursor-pointer"
+                className="studio-secondary-button min-h-11 rounded-xl px-4 py-2 text-sm font-semibold"
               >
                 Скасувати
               </button>
@@ -949,7 +1042,7 @@ export function App() {
                 disabled={
                   deleteConfirmName.trim() !== botPendingDelete.botName.trim()
                 }
-                className="whitespace-nowrap rounded-xl bg-rose-600 px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-rose-700 disabled:cursor-not-allowed disabled:bg-rose-950/60 disabled:text-rose-200/50 cursor-pointer"
+                className="studio-danger-button min-h-11 whitespace-nowrap rounded-xl px-4 py-2 text-sm font-bold disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Видалити назавжди
               </button>

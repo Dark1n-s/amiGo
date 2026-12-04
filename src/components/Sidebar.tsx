@@ -1,4 +1,4 @@
-import { Plus, Trash2, PanelLeftClose, PanelLeftOpen, Cloud } from 'lucide-react';
+import { Plus, Trash2, PanelLeftClose, PanelLeftOpen, Cloud, X } from 'lucide-react';
 import type { BotConfig } from '../types/bot';
 import { BrandLogo } from './BrandLogo';
 
@@ -27,37 +27,45 @@ export function Sidebar({
 }: SidebarProps) {
   return (
     <aside
-      className={`relative z-20 flex shrink-0 flex-col border-r border-[#E4E4E0] bg-[#FBFBF9] transition-all duration-200 ${
-        isOpen ? 'w-64' : 'w-16'
+      className={`fixed inset-y-0 left-0 z-50 flex w-72 shrink-0 flex-col border-r border-[#DCDCD6] bg-[#FBFBF9] shadow-xl transition-all duration-200 md:relative md:z-20 md:translate-x-0 md:shadow-none ${
+        isOpen ? 'translate-x-0 md:w-64' : '-translate-x-full md:w-16'
       }`}
     >
-      <div className="flex h-14 items-center justify-between border-b border-[#E4E4E0] px-4">
+      <div className="flex h-14 items-center justify-between border-b border-[#DCDCD6] px-4">
         {isOpen && (
           <button
             type="button"
             onClick={onGoHome}
             title="Повернутися на головну"
-            className="flex items-center gap-2 overflow-hidden text-base font-display font-semibold tracking-[-0.06em] text-[#141413]"
+            className="flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-xl font-display font-bold tracking-tight text-[#141413]"
           >
-              <BrandLogo size="xs" decorative />
-            amiGo
+            <BrandLogo size="xs" decorative />
+            <span>amiGo</span>
           </button>
         )}
-        <button
-          type="button"
-          onClick={onToggle}
-          title={isOpen ? 'Згорнути панель' : 'Розгорнути панель'}
-          aria-label={isOpen ? 'Згорнути панель' : 'Розгорнути панель'}
-          className={`rounded-lg p-2 text-[#777772] transition-colors hover:bg-[#F0EFEA] hover:text-[#141413] ${
-            !isOpen ? 'mx-auto' : ''
-          }`}
-        >
-          {isOpen ? (
-            <PanelLeftClose className="h-4 w-4" />
-          ) : (
-            <PanelLeftOpen className="h-4 w-4" />
-          )}
-        </button>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={onToggle}
+            title={isOpen ? 'Згорнути панель' : 'Розгорнути панель'}
+            aria-label={isOpen ? 'Згорнути панель' : 'Розгорнути панель'}
+            className="hidden rounded-lg p-2 text-[#52524E] transition-colors hover:bg-[#F1F0EC] hover:text-[#141413] md:inline-flex"
+          >
+            {isOpen ? (
+              <PanelLeftClose className="h-4 w-4" />
+            ) : (
+              <PanelLeftOpen className="h-4 w-4" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={onToggle}
+            aria-label="Закрити меню"
+            className="rounded-lg p-2 text-[#52524E] transition-colors hover:bg-[#F1F0EC] hover:text-[#141413] md:hidden"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
       </div>
 
       <div className="p-3">
@@ -65,7 +73,7 @@ export function Sidebar({
           type="button"
           onClick={onCreateBot}
           title="Створити нового бота"
-          className={`flex w-full items-center justify-center gap-2 rounded-lg bg-[#18181B] px-3 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#27272A] ${
+          className={`studio-primary-button flex min-h-11 w-full items-center justify-center gap-2 rounded-lg px-3 py-2.5 text-sm font-semibold ${
             !isOpen ? 'px-0' : ''
           }`}
         >
@@ -95,7 +103,7 @@ export function Sidebar({
               className={`group relative flex cursor-pointer items-center justify-between rounded-xl border-l-2 px-2.5 py-2.5 transition-colors ${
                 isActive
                   ? 'border-l-[#2563EB] bg-[#EEF4FF] text-[#141413]'
-                  : 'border-l-transparent text-[#5C5C58] hover:bg-[#F0EFEA]'
+                  : 'border-l-transparent text-[#52524E] hover:bg-[#F1F0EC]'
               }`}
             >
               <div className="flex min-w-0 items-center gap-3">
@@ -103,7 +111,7 @@ export function Sidebar({
                   className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-semibold ${
                     isActive
                       ? 'bg-white text-[#2563EB] shadow-sm'
-                      : 'bg-[#F0EFEA] text-[#5C5C58]'
+                      : 'bg-[#F1F0EC] text-[#52524E]'
                   }`}
                 >
                   {bot.assistantPersonaName.charAt(0).toUpperCase() || 'A'}
@@ -147,7 +155,7 @@ export function Sidebar({
 
       {isOpen && (
         <div className="border-t border-[#E4E4E0] p-3">
-          <div className="flex items-center gap-2 rounded-lg bg-white px-3 py-2.5 text-xs text-[#5C5C58]">
+          <div className="flex items-center gap-2 rounded-lg bg-white px-3 py-2.5 text-xs text-[#52524E]">
             <Cloud className="h-4 w-4 text-[#2563EB]" />
             <div>
               <p className="font-semibold text-[#141413]">amiGo Cloud</p>
