@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Bot,
@@ -33,6 +33,7 @@ import {
   DEFAULT_WELCOME_MESSAGE,
 } from '../data/defaultBot';
 import { generateKnowledgeBaseFromText } from '../services/geminiApi';
+import type { TelegramConnectionInfo } from '../services/geminiApi';
 
 const WIDGET_COLOR_PRESETS = [
   '#dfc296',
@@ -45,15 +46,15 @@ const WIDGET_COLOR_PRESETS = [
 interface BotEditorProps {
   bot: BotConfig;
   onUpdateBot: (updatedBot: BotConfig) => void;
-  onRefreshTelegram: () => Promise<string | undefined>;
-  onDisconnectTelegram: (updatedBot: BotConfig) => Promise<void>;
+  onRefreshTelegram: (botId: string) => Promise<TelegramConnectionInfo>;
+  onSaveTelegram: (updatedBot: BotConfig) => Promise<void>;
 }
 
 export function BotEditor({
   bot,
   onUpdateBot,
   onRefreshTelegram,
-  onDisconnectTelegram,
+  onSaveTelegram,
 }: BotEditorProps) {
   const [copied, setCopied] = useState(false);
   const [sectionFilter, setSectionFilter] = useState<
@@ -75,6 +76,12 @@ export function BotEditor({
   );
   const [isRefreshingTelegram, setIsRefreshingTelegram] = useState(false);
   const [isDisconnectingTelegram, setIsDisconnectingTelegram] = useState(false);
+  const [telegramConnection, setTelegramConnection] =
+    useState<TelegramConnectionInfo | null>(null);
+  const [isManualChatIdOpen, setIsManualChatIdOpen] = useState(false);
+  const [manualTelegramChatId, setManualTelegramChatId] = useState(
+    bot.telegramChatId || ''
+  );
   const fileInputRef = useRef<HTMLInputElement>(null);
   const savedAccentColor = bot.widgetConfig?.accentColor || '';
   const widgetConfig: WidgetConfig = {
@@ -90,27 +97,39 @@ export function BotEditor({
     logoUrl: bot.widgetConfig?.logoUrl || '',
   };
   const previewLogoUrl = (widgetConfig.logoUrl || '').trim();
-  const telegramBotUsername = (
-    import.meta.env.VITE_TELEGRAM_BOT_USERNAME || ''
-  )
-    .trim()
-    .replace(/^@/, '');
+  const isTelegramConnected = Boolean(bot.telegramChatId?.trim());
   const telegramConnectUrl =
-    bot.publishedId && telegramBotUsername
-      ? `https://t.me/${telegramBotUsername}?start=${encodeURIComponent(
-          bot.publishedId
+    telegramConnection &&
+    bot.publishedId &&
+    telegramConnection.connectToken === bot.publishedId
+      ? `https://t.me/${telegramConnection.botUsername}?start=${encodeURIComponent(
+          telegramConnection.connectToken
         )}`
       : '';
-  const isTelegramConnected = Boolean(bot.telegramChatId?.trim());
   const showSection = (section: NonNullable<typeof sectionFilter>) =>
     sectionFilter === 'all' || sectionFilter === section;
+
+  const refreshTelegramConnection = async () => {
+    if (!bot.publishedId) {
+      return;
+    }
+
+    const connection = await onRefreshTelegram(bot.publishedId);
+    setTelegramConnection(connection);
+    setTelegramActionError(null);
+    if (
+      connection.telegramChatId &&
+      connection.telegramChatId !== bot.telegramChatId
+    ) {
+      onUpdateBot({ ...bot, telegramChatId: connection.telegramChatId });
+    }
+  };
 
   const handleRefreshTelegram = async () => {
     setTelegramActionError(null);
     setIsRefreshingTelegram(true);
     try {
-      const telegramChatId = await onRefreshTelegram();
-      onUpdateBot({ ...bot, telegramChatId: telegramChatId || '' });
+      await refreshTelegramConnection();
     } catch (error) {
       setTelegramActionError(
         error instanceof Error
@@ -126,7 +145,8 @@ export function BotEditor({
     setTelegramActionError(null);
     setIsDisconnectingTelegram(true);
     try {
-      await onDisconnectTelegram({ ...bot, telegramChatId: '' });
+      await onSaveTelegram({ ...bot, telegramChatId: '' });
+      setManualTelegramChatId('');
     } catch (error) {
       setTelegramActionError(
         error instanceof Error
@@ -137,6 +157,89 @@ export function BotEditor({
       setIsDisconnectingTelegram(false);
     }
   };
+
+  const handleSaveManualTelegramChatId = async () => {
+    setTelegramActionError(null);
+    setIsDisconnectingTelegram(true);
+    try {
+      await onSaveTelegram({
+        ...bot,
+        telegramChatId: manualTelegramChatId.trim(),
+      });
+      setIsManualChatIdOpen(false);
+    } catch (error) {
+      setTelegramActionError(
+        error instanceof Error
+          ? error.message
+          : 'Не вдалося зберегти Chat ID.'
+      );
+    } finally {
+      setIsDisconnectingTelegram(false);
+    }
+  };
+
+  useEffect(() => {
+    setManualTelegramChatId(bot.telegramChatId || '');
+  }, [bot.telegramChatId]);
+
+  useEffect(() => {
+    setTelegramConnection(null);
+    setTelegramActionError(null);
+  }, [bot.id, bot.publishedId]);
+
+  useEffect(() => {
+    if (
+      (sectionFilter !== 'all' && sectionFilter !== 'telegram-json') ||
+      isTelegramConnected ||
+      !bot.publishedId
+    ) {
+      return;
+    }
+
+    let isActive = true;
+    const checkConnection = async () => {
+      try {
+        const connection = await onRefreshTelegram(bot.publishedId!);
+        if (!isActive) {
+          return;
+        }
+        setTelegramConnection(connection);
+        setTelegramActionError(null);
+        if (
+          connection.telegramChatId &&
+          connection.telegramChatId !== bot.telegramChatId
+        ) {
+          onUpdateBot({ ...bot, telegramChatId: connection.telegramChatId });
+        }
+      } catch (error) {
+        if (isActive) {
+          setTelegramActionError(
+            error instanceof Error
+              ? error.message
+              : 'Не вдалося перевірити підключення Telegram.'
+          );
+        }
+      }
+    };
+
+    void checkConnection();
+    const intervalId = window.setInterval(() => {
+      void checkConnection();
+    }, 3000);
+
+    return () => {
+      isActive = false;
+      window.clearInterval(intervalId);
+    };
+  }, [
+    sectionFilter,
+    isTelegramConnected,
+    bot.publishedId,
+    bot.telegramChatId,
+    bot,
+    onRefreshTelegram,
+    onUpdateBot,
+  ]);
 
   const updateKb = <K extends keyof BotConfig['knowledgeBase']>(
     field: K,
@@ -649,110 +752,161 @@ export function BotEditor({
         )}
 
         {showSection('telegram-json') && (
-        <section className="glass-card rounded-2xl p-5 space-y-4">
-          <div className="flex items-center gap-2.5 text-[#f7f4ee] font-semibold">
-            <div className="p-2 rounded-xl bg-[#229ED9]/15 text-[#229ED9] border border-[#229ED9]/25">
-              <ShieldAlert className="w-4 h-4" />
-            </div>
-            <h2>Сповіщення менеджера (Telegram)</h2>
-          </div>
-
-          <div>
-            <div className="mb-1.5 flex items-center justify-between gap-3">
-              <label className="block text-xs font-medium text-stone-300">
-                Числовий Chat ID менеджера
-              </label>
+          <section className="space-y-4 rounded-2xl border border-[#E4E4E0] bg-white p-5 shadow-sm">
+            <header className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 text-[#141413]">
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#D8E3F8] bg-[#EEF4FF] text-[#2857A7]">
+                  <MessageCircle className="h-4 w-4" />
+                </span>
+                <h2 className="font-semibold">
+                  Сповіщення менеджера (Telegram)
+                </h2>
+              </div>
               <span
                 role="status"
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-semibold whitespace-nowrap ${
+                className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-semibold ${
                   isTelegramConnected
-                    ? 'border-emerald-200 bg-emerald-50 text-emerald-950'
-                    : 'border-amber-200 bg-amber-50 text-amber-950'
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                    : 'border-slate-200 bg-slate-100 text-slate-700'
                 }`}
               >
-                {isTelegramConnected ? (
-                  <>
-                    <Check className="h-3 w-3 text-emerald-700" />
-                    Підключено
-                  </>
-                ) : (
-                  'Не підключено'
-                )}
+                {isTelegramConnected && <Check className="h-3.5 w-3.5" />}
+                {isTelegramConnected ? 'Підключено' : 'Не підключено'}
               </span>
-            </div>
-            <input
-              type="text"
-              value={bot.telegramChatId || ''}
-              onChange={(e) =>
-                onUpdateBot({ ...bot, telegramChatId: e.target.value })
-              }
-              placeholder="Наприклад, 123456789"
-              className={inputClass}
-            />
-            {isTelegramConnected && (
-              <div className="mt-2 inline-flex max-w-full items-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-mono text-[11px] text-emerald-950">
-                Chat ID: <span className="ml-1 truncate">{bot.telegramChatId}</span>
-              </div>
-            )}
-            <div className="mt-3 flex flex-wrap items-center gap-3">
-              {telegramConnectUrl ? (
-                <a
-                  href={telegramConnectUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center whitespace-nowrap rounded-xl border border-[#229ED9]/30 bg-[#229ED9]/15 px-3 py-2 text-xs font-semibold text-[#17658A] transition-colors hover:bg-[#229ED9]/25"
-                >
-                  Підключити в 1 клік
-                </a>
-              ) : !bot.publishedId ? (
-                <p className="text-xs leading-relaxed text-stone-400">
-                  Спочатку опублікуйте бота, щоб підключити Telegram в один клік.
-                </p>
-              ) : !telegramBotUsername ? (
-                <p className="text-xs leading-relaxed text-stone-400">
-                  Для підключення налаштуйте VITE_TELEGRAM_BOT_USERNAME.
-                </p>
-              ) : null}
-              <button
-                type="button"
-                onClick={() => void handleRefreshTelegram()}
-                disabled={
-                  !bot.publishedId ||
-                  isRefreshingTelegram ||
-                  isDisconnectingTelegram
-                }
-                className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E4E4E0] bg-white px-3 py-2 text-xs font-semibold text-[#5C5C58] transition-colors hover:bg-[#F0EFEA] disabled:opacity-50"
-              >
-                <RefreshCw
-                  className={`h-3.5 w-3.5 ${isRefreshingTelegram ? 'animate-spin' : ''}`}
-                />
-                Оновити статус
-              </button>
-              {isTelegramConnected && (
+            </header>
+
+            {isTelegramConnected ? (
+              <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+                <div className="flex min-w-0 items-start gap-3">
+                  <Check className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" />
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-emerald-950">
+                      Сповіщення активні
+                    </p>
+                    <p className="mt-1 text-xs text-emerald-900">
+                      Менеджер отримуватиме повідомлення про нові звернення.
+                    </p>
+                    <p className="mt-2 font-mono text-xs text-emerald-900">
+                      Chat ID ··· {bot.telegramChatId?.slice(-4)}
+                    </p>
+                  </div>
+                </div>
                 <button
                   type="button"
                   onClick={() => void handleDisconnectTelegram()}
-                  disabled={isRefreshingTelegram || isDisconnectingTelegram}
-                  className="inline-flex items-center justify-center whitespace-nowrap rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-950 transition-colors hover:bg-rose-100 disabled:opacity-50"
+                  disabled={isDisconnectingTelegram}
+                  className="inline-flex items-center justify-center whitespace-nowrap rounded-lg px-3 py-2 text-xs font-semibold text-slate-600 transition-colors hover:bg-white/70 hover:text-slate-900 disabled:opacity-50"
                 >
-                  {isDisconnectingTelegram ? 'Від’єднання...' : 'Від’єднати'}
+                  {isDisconnectingTelegram ? 'Відключення...' : 'Відключити'}
                 </button>
-              )}
-            </div>
+              </div>
+            ) : (
+              <>
+                <p className="text-sm leading-relaxed text-[#5C5C58]">
+                  Отримуйте миттєві повідомлення в Telegram, щойно клієнт
+                  попросить менеджера або залишить свої контакти.
+                </p>
+
+                <div className="flex flex-wrap items-center gap-3">
+                  {telegramConnectUrl ? (
+                    <a
+                      href={telegramConnectUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#229ED9] px-4 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#168CC4]"
+                    >
+                      <MessageCircle className="h-4 w-4" />
+                      Підключити Telegram в 1 клік
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled
+                      className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#229ED9] px-4 py-3 text-sm font-semibold text-white opacity-60"
+                    >
+                      {isRefreshingTelegram ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <MessageCircle className="h-4 w-4" />
+                      )}
+                      Підключити Telegram в 1 клік
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void handleRefreshTelegram()}
+                    disabled={
+                      !bot.publishedId ||
+                      isRefreshingTelegram ||
+                      isDisconnectingTelegram
+                    }
+                    className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50"
+                  >
+                    <RefreshCw
+                      className={`h-3.5 w-3.5 ${isRefreshingTelegram ? 'animate-spin' : ''}`}
+                    />
+                    Перевірити підключення
+                  </button>
+                </div>
+
+                {!bot.publishedId && (
+                  <p className="text-xs text-slate-500">
+                    Опублікуйте асистента, щоб створити посилання для підключення.
+                  </p>
+                )}
+
+                <div className="border-t border-[#E4E4E0] pt-3">
+                  <button
+                    type="button"
+                    aria-expanded={isManualChatIdOpen}
+                    onClick={() => setIsManualChatIdOpen((open) => !open)}
+                    className="text-xs font-medium text-slate-600 underline decoration-slate-300 underline-offset-4 transition-colors hover:text-slate-900"
+                  >
+                    {isManualChatIdOpen
+                      ? 'Сховати ручне введення'
+                      : 'Ввести Chat ID вручну'}
+                  </button>
+                  {isManualChatIdOpen && (
+                    <div className="mt-3 flex flex-wrap items-end gap-2">
+                      <label className="min-w-[220px] flex-1 text-xs font-medium text-slate-700">
+                        Chat ID
+                        <input
+                          type="text"
+                          value={manualTelegramChatId}
+                          onChange={(event) =>
+                            setManualTelegramChatId(event.target.value)
+                          }
+                          placeholder="Наприклад, 123456789"
+                          className={`${inputClass} mt-1.5`}
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => void handleSaveManualTelegramChatId()}
+                        disabled={
+                          !bot.publishedId ||
+                          !manualTelegramChatId.trim() ||
+                          isDisconnectingTelegram
+                        }
+                        className="inline-flex items-center justify-center whitespace-nowrap rounded-lg bg-slate-800 px-3.5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-slate-900 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {isDisconnectingTelegram ? 'Збереження...' : 'Зберегти'}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+
             {telegramActionError && (
               <p
                 role="alert"
-                className="mt-2 rounded-lg border border-rose-200 bg-rose-50 p-2 text-xs text-rose-950"
+                className="rounded-lg border border-rose-200 bg-rose-50 p-2 text-xs text-rose-950"
               >
                 {telegramActionError}
               </p>
             )}
-            <p className="mt-2 text-xs leading-relaxed text-stone-400">
-              Chat ID заповниться автоматично після підключення або його можна
-              ввести вручну.
-            </p>
-          </div>
-        </section>
+          </section>
         )}
 
         {showSection('knowledge') && (

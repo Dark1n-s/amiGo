@@ -30,6 +30,7 @@ import {
   getBotIdFromUrl,
 } from './utils/shareLink';
 import {
+  fetchTelegramConnectionInfo,
   fetchManagerConversations,
   publishBotToKv,
 } from './services/geminiApi';
@@ -385,30 +386,11 @@ export function App() {
     );
   };
 
-  const handleRefreshTelegramStatus = async (): Promise<string | undefined> => {
-    const response = await fetch('/api/my-bots', { credentials: 'include' });
-    const data = await readApiResponseJson<{
-      bots?: Partial<BotConfig>[];
-      error?: string;
-    }>(response);
-    if (!response.ok || !Array.isArray(data.bots)) {
-      throw new Error(data.error || 'Не вдалося оновити статус Telegram.');
-    }
-
-    const refreshedBot = data.bots.find(
-      (bot) =>
-        bot.publishedId === activeBot.publishedId ||
-        bot.id === activeBot.publishedId ||
-        bot.id === activeBot.id
-    );
-    if (!refreshedBot) {
-      throw new Error('Бота не знайдено у хмарному сховищі.');
-    }
-
-    return refreshedBot.telegramChatId?.trim() || '';
+  const handleRefreshTelegramStatus = async (botId: string) => {
+    return fetchTelegramConnectionInfo(botId);
   };
 
-  const handleDisconnectTelegram = async (updatedBot: BotConfig) => {
+  const handleSaveTelegram = async (updatedBot: BotConfig) => {
     const publishedId = await publishBotToKv(updatedBot);
     handleUpdateBot({ ...updatedBot, publishedId });
   };
@@ -630,7 +612,7 @@ export function App() {
               bot={activeBot}
               onUpdateBot={handleUpdateBot}
               onRefreshTelegram={handleRefreshTelegramStatus}
-              onDisconnectTelegram={handleDisconnectTelegram}
+              onSaveTelegram={handleSaveTelegram}
             />
           </div>
         )}

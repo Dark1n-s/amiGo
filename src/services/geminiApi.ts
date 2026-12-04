@@ -40,6 +40,35 @@ export interface GeneratedKnowledgeBase {
   fallbackReason?: string;
 }
 
+export interface TelegramConnectionInfo {
+  botUsername: string;
+  connectToken: string;
+  telegramChatId: string;
+}
+
+export async function fetchTelegramConnectionInfo(
+  botId: string
+): Promise<TelegramConnectionInfo> {
+  const response = await fetch(
+    `/api/telegram-connect?botId=${encodeURIComponent(botId)}`,
+    { credentials: 'include', cache: 'no-store' }
+  );
+  const data = await readApiResponseJson<
+    TelegramConnectionInfo & { error?: string }
+  >(response);
+
+  if (
+    !response.ok ||
+    !data.botUsername ||
+    !data.connectToken ||
+    typeof data.telegramChatId !== 'string'
+  ) {
+    throw new Error(data.error || 'Не вдалося перевірити підключення Telegram.');
+  }
+
+  return data;
+}
+
 export async function publishBotToKv(bot: BotConfig): Promise<string> {
   const response = await fetch('/api/publish', {
     credentials: 'include',
