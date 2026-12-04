@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Check, Copy, Headset, Send, X } from 'lucide-react';
 import type { BotConfig } from '../types/bot';
 import type {
@@ -11,6 +11,7 @@ interface LiveInboxModalProps {
   bots: BotConfig[];
   conversations: ConversationRecord[];
   error: string | null;
+  initialConversationId?: string;
   onClose: () => void;
   onConversationUpdate: (conversation: ConversationRecord) => void;
 }
@@ -38,21 +39,29 @@ export function LiveInboxModal({
   bots,
   conversations,
   error,
+  initialConversationId,
   onClose,
   onConversationUpdate,
 }: LiveInboxModalProps) {
   const [filter, setFilter] = useState<'all' | 'escalation' | 'contact'>('all');
   const [selectedId, setSelectedId] = useState<string | null>(
-    conversations[0]?.id || null
+    initialConversationId || conversations[0]?.id || null
   );
   const [reply, setReply] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [copiedContactId, setCopiedContactId] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (initialConversationId) {
+      setSelectedId(initialConversationId);
+      setFilter('all');
+    }
+  }, [initialConversationId]);
+
   const selectedConversation =
     conversations.find((conversation) => conversation.id === selectedId) ||
-    conversations[0] ||
+    (initialConversationId ? null : conversations[0]) ||
     null;
   const selectedVisitorContact = selectedConversation?.visitorContact;
   const filteredConversations = conversations.filter((conversation) => {

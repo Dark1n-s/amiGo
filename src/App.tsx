@@ -39,6 +39,50 @@ import type { ConversationRecord } from './types/conversations';
 import { readApiResponseJson } from './utils/apiResponse';
 
 const STORAGE_KEY = 'amigo_bots_data_v1';
+const STUDIO_INBOX_LINK_STORAGE_KEY = 'amigo_studio_inbox_link_v1';
+
+interface StudioInboxDeepLink {
+  botId?: string;
+  tab?: 'inbox';
+  conversationId?: string;
+}
+
+function getInitialStudioInboxDeepLink(): StudioInboxDeepLink | null {
+  const params = new URLSearchParams(window.location.search);
+  const tab: 'inbox' | undefined =
+    params.get('tab') === 'inbox' ? 'inbox' : undefined;
+  const botId = params.get('botId')?.trim() || undefined;
+  const conversationId = params.get('conversationId')?.trim() || undefined;
+  if (tab || conversationId) {
+    const deepLink = { botId, tab, conversationId };
+    sessionStorage.setItem(
+      STUDIO_INBOX_LINK_STORAGE_KEY,
+      JSON.stringify(deepLink)
+    );
+    return deepLink;
+  }
+
+  try {
+    const saved = sessionStorage.getItem(STUDIO_INBOX_LINK_STORAGE_KEY);
+    if (!saved) {
+      return null;
+    }
+    const parsed: unknown = JSON.parse(saved);
+    if (!parsed || typeof parsed !== 'object') {
+      return null;
+    }
+    const value = parsed as Record<string, unknown>;
+    return {
+      ...(typeof value.botId === 'string' ? { botId: value.botId } : {}),
+      ...(value.tab === 'inbox' ? { tab: 'inbox' as const } : {}),
+      ...(typeof value.conversationId === 'string'
+        ? { conversationId: value.conversationId }
+        : {}),
+    };
+  } catch {
+    return null;
+  }
+}
 
 function normalizeBot(raw: Partial<BotConfig>, index: number): BotConfig {
   const fallback = createDefaultBot(`amiGo #${index + 1}`);
@@ -89,8 +133,12 @@ function sortConversations(
 }
 
 export function App() {
+  const [studioInboxDeepLink, setStudioInboxDeepLink] =
+    useState<StudioInboxDeepLink | null>(getInitialStudioInboxDeepLink);
   const [publicBotId, setPublicBotId] = useState<string | null>(() =>
-    getBotIdFromUrl()
+    new URLSearchParams(window.location.search).get('tab') === 'inbox'
+      ? null
+      : getBotIdFromUrl()
   );
 
   const [bots, setBots] = useState<BotConfig[]>(() => {
@@ -108,7 +156,9 @@ export function App() {
     return [createDefaultBot()];
   });
 
-  const [showLanding, setShowLanding] = useState<boolean>(true);
+  const [showLanding, setShowLanding] = useState<boolean>(
+    () => !studioInboxDeepLink
+  );
   const [activeBotId, setActiveBotId] = useState<string>(() => bots[0].id);
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(true);
   const [activeTab, setActiveTab] = useState<'chat' | 'builder'>('chat');
@@ -128,10 +178,14 @@ export function App() {
     email: string;
   } | null>(null);
   const [authLoading, setAuthLoading] = useState<boolean>(true);
+  const [userBotsLoaded, setUserBotsLoaded] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
   const [conversations, setConversations] = useState<ConversationRecord[]>([]);
   const [isInboxOpen, setIsInboxOpen] = useState(false);
   const [inboxError, setInboxError] = useState<string | null>(null);
+  const [initialConversationId, setInitialConversationId] = useState<
+    string | undefined
+  >(undefined);
 
   const loadUserBots = async () => {
     setApiError(null);
@@ -153,6 +207,8 @@ export function App() {
       setApiError(
         error instanceof Error ? error.message : 'Не вдалося завантажити ботів.'
       );
+    } finally {
+      setUserBotsLoaded(true);
     }
   };
 
@@ -192,6 +248,37 @@ export function App() {
       }
     })();
   }, []);
+
+  useEffect(() => {
+    if (!currentUser || !userBotsLoaded || !studioInboxDeepLink) {
+      return;
+    }
+
+    const matchingBot = studioInboxDeepLink.botId
+      ? bots.find(
+          (bot) =>
+            bot.id === studioInboxDeepLink.botId ||
+            bot.publishedId === studioInboxDeepLink.botId
+        )
+      : undefined;
+    if (matchingBot) {
+      setActiveBotId(matchingBot.id);
+    }
+    if (studioInboxDeepLink.tab === 'inbox') {
+      setActiveTab('chat');
+      setIsInboxOpen(true);
+      setInitialConversationId(studioInboxDeepLink.conversationId);
+    }
+    setShowLanding(false);
+
+    const url = new URL(window.location.href);
+    url.searchParams.delete('botId');
+    url.searchParams.delete('tab');
+    url.searchParams.delete('conversationId');
+    window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+    sessionStorage.removeItem(STUDIO_INBOX_LINK_STORAGE_KEY);
+    setStudioInboxDeepLink(null);
+  }, [currentUser, userBotsLoaded, studioInboxDeepLink, bots]);
 
   useEffect(() => {
     if (!currentUser) return;
@@ -623,6 +710,7 @@ export function App() {
           bots={safeBots}
           conversations={conversations}
           error={inboxError}
+          initialConversationId={initialConversationId}
           onClose={() => setIsInboxOpen(false)}
           onConversationUpdate={handleConversationUpdate}
         />

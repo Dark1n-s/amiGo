@@ -39,11 +39,17 @@ interface ConversationRow {
   bot_id: string;
   owner_id: string;
   visitor_label: string;
+  visitorContact: string | null;
   status: ConversationStatus;
   escalation_reason: string | null;
   messages_json: string;
   updated_at: number;
 }
+
+type StoredConversation = Omit<
+  ConversationRow,
+  'messages_json' | 'updated_at' | 'visitorContact'
+>;
 
 interface D1PreparedStatementLike {
   bind: (...values: unknown[]) => D1PreparedStatementLike;
@@ -549,7 +555,7 @@ function parseConversationMessages(messagesJson: string): ConversationMessage[] 
 
 async function saveConversation(
   db: D1DatabaseLike,
-  conversation: Omit<ConversationRow, 'messages_json' | 'updated_at'>,
+  conversation: StoredConversation,
   messages: ConversationMessage[],
   status: ConversationStatus,
   escalationReason: string | null,
@@ -608,8 +614,7 @@ export async function onRequestPost(context: {
 
     const isPublicChat = Boolean(body.botId);
     let activeBot: StoredBot | null = null;
-    let conversation: Omit<ConversationRow, 'messages_json' | 'updated_at'> | null =
-      null;
+    let conversation: StoredConversation | null = null;
     let conversationRow: ConversationRow | null = null;
     let conversationMessages: ConversationMessage[] = [];
 
@@ -670,7 +675,7 @@ export async function onRequestPost(context: {
       if (sessionId) {
         const conversationId = `${body.botId}_${sessionId}`;
         conversationRow = await context.env.DB.prepare(
-          'SELECT id, bot_id, owner_id, visitor_label, status, escalation_reason, messages_json, updated_at FROM conversations WHERE id = ?'
+          'SELECT id, bot_id, owner_id, visitor_label, visitor_contact as visitorContact, status, escalation_reason, messages_json, updated_at FROM conversations WHERE id = ?'
         )
           .bind(conversationId)
           .first<ConversationRow>();
@@ -686,7 +691,7 @@ export async function onRequestPost(context: {
           );
         }
 
-        conversation = {
+        const activeConversation: StoredConversation = {
           id: conversationId,
           bot_id: body.botId,
           owner_id: botRecord.owner_id,
@@ -695,6 +700,7 @@ export async function onRequestPost(context: {
           status: conversationRow?.status || 'bot',
           escalation_reason: conversationRow?.escalation_reason || null,
         };
+        conversation = activeConversation;
         conversationMessages = conversationRow
           ? parseConversationMessages(conversationRow.messages_json)
           : [];
@@ -711,14 +717,14 @@ export async function onRequestPost(context: {
         });
         await saveConversation(
           context.env.DB,
-          conversation,
+          activeConversation,
           conversationMessages,
-          conversation.status,
-          conversation.escalation_reason,
+          activeConversation.status,
+          activeConversation.escalation_reason,
           Date.now()
         );
 
-        if (conversation.status === 'human_active') {
+        if (activeConversation.status === 'human_active') {
           return new Response(
             JSON.stringify({ reply: '', status: 'human_active', silent: true }),
             { status: 200, headers: { 'Content-Type': 'application/json' } }
@@ -737,19 +743,22 @@ export async function onRequestPost(context: {
           });
           await saveConversation(
             context.env.DB,
-            conversation,
+            activeConversation,
             conversationMessages,
             'needs_human',
             'Клієнт попросив з’єднати з менеджером',
             Date.now()
           );
-          if (conversation.status !== 'needs_human') {
+          if (activeConversation.status !== 'needs_human') {
             const alert = sendEscalationTelegramAlert(context.env, {
               chatId: activeBot.telegramChatId,
               botName: activeBot.botName || activeBot.assistantPersonaName,
+              companyName: activeBot.knowledgeBase.companyName,
               botId: body.botId,
+              conversationId: activeConversation.id,
               reason: 'Клієнт попросив з’єднати з менеджером',
               lastMessage: userMessage,
+              visitorContact: conversationRow?.visitorContact || undefined,
               originUrl: new URL(context.request.url).origin,
             });
             if (context.waitUntil) {
@@ -871,9 +880,12 @@ export async function onRequestPost(context: {
           const alert = sendEscalationTelegramAlert(context.env, {
             chatId: activeBot.telegramChatId,
             botName: activeBot.botName || activeBot.assistantPersonaName,
+            companyName: activeBot.knowledgeBase.companyName,
             botId: body.botId || '',
+            conversationId: conversation.id,
             reason: savedEscalationReason || '',
             lastMessage: userMessage,
+            visitorContact: conversationRow?.visitorContact || undefined,
             originUrl: new URL(context.request.url).origin,
           });
           if (context.waitUntil) {

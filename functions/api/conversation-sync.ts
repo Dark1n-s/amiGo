@@ -39,6 +39,9 @@ interface Env {
 interface StoredBotConfig {
   botName?: string;
   telegramChatId?: string;
+  knowledgeBase?: {
+    companyName?: string;
+  };
 }
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -156,6 +159,8 @@ export async function onRequestPost(context: {
       return jsonResponse({ error: 'Немає прав доступу до цього діалогу.' }, 403);
     }
 
+    const botConfig = JSON.parse(bot.config_json) as StoredBotConfig;
+
     if (body.action === 'save_contact') {
       const now = Date.now();
       await context.env.DB.prepare(
@@ -174,10 +179,32 @@ export async function onRequestPost(context: {
         )
         .run();
 
+      if (current?.visitorContact !== contact) {
+        const messages = current ? parseMessages(current.messages_json) : [];
+        const lastMessage =
+          [...messages].reverse().find((message) => message.role === 'user')
+            ?.text || '';
+        const alert = sendEscalationTelegramAlert(context.env, {
+          chatId: botConfig.telegramChatId,
+          botName: botConfig.botName || 'amiGo',
+          companyName: botConfig.knowledgeBase?.companyName,
+          botId,
+          conversationId,
+          reason: 'Клієнт залишив контакт для зв’язку',
+          lastMessage,
+          visitorContact: contact,
+          originUrl: new URL(context.request.url).origin,
+        });
+        if (context.waitUntil) {
+          context.waitUntil(alert);
+        } else {
+          await alert;
+        }
+      }
+
       return jsonResponse({ ok: true, visitorContact: contact });
     }
 
-    const botConfig = JSON.parse(bot.config_json) as StoredBotConfig;
     const messages = current ? parseMessages(current.messages_json) : [];
     const confirmation =
       'Ваш запит передано менеджеру. Він приєднається до чату найближчим часом.';
@@ -222,9 +249,12 @@ export async function onRequestPost(context: {
       const alert = sendEscalationTelegramAlert(context.env, {
         chatId: botConfig.telegramChatId,
         botName: botConfig.botName || 'amiGo',
+        companyName: botConfig.knowledgeBase?.companyName,
         botId,
+        conversationId,
         reason: escalationReason,
         lastMessage,
+        visitorContact: current?.visitorContact || undefined,
         originUrl: new URL(context.request.url).origin,
       });
       if (context.waitUntil) {
