@@ -118,7 +118,7 @@ const FAQ_ITEMS = [
   {
     question: 'Що буде, якщо основний AI-провайдер недоступний?',
     answer:
-      'Запити спершу обробляє Grok. Якщо його ключі вичерпано або сервіс тимчасово недоступний, маршрутизатор автоматично переходить до пулу ключів Gemini.',
+      'Запити спершу обробляє Groq. Якщо його ключі вичерпано або сервіс тимчасово недоступний, маршрутизатор автоматично переходить до пулу ключів Gemini.',
   },
 ];
 
@@ -132,7 +132,7 @@ const ARCHITECTURE = [
   },
   {
     icon: Zap,
-    title: 'Grok Primary + Gemini Pool',
+    title: 'Groq Primary + Gemini Pool',
     detail:
       'Основний швидкий inference з автоматичним failover на пул ключів Gemini.',
     tag: 'AI ROUTING',
@@ -291,7 +291,7 @@ export function LandingPage({ onStart }: LandingPageProps) {
           <div className="relative z-10 min-w-0 w-full max-w-2xl animate-fade-up">
             <div className="mb-7 inline-flex items-center gap-2.5 rounded-full border border-[#D8E3F8] bg-[#EEF4FF] px-4 py-1.5 text-xs font-bold tracking-[0.12em] text-[#2857A7] sm:text-sm">
               <span className="animate-live-pulse h-1.5 w-1.5 rounded-full bg-[#2563EB]" />
-              AI-КОНСУЛЬТАНТ ДЛЯ БІЗНЕСУ · GROK + GEMINI
+              AI-КОНСУЛЬТАНТ ДЛЯ БІЗНЕСУ · GROQ + GEMINI
             </div>
             <h1 className="max-w-[760px] text-[28px] font-extrabold leading-[1.15] tracking-[-0.055em] text-[#141413] sm:text-5xl lg:text-[54px]">
               Клієнтський сервіс, який
@@ -497,7 +497,7 @@ export function LandingPage({ onStart }: LandingPageProps) {
               ['< 1.2 сек', 'швидкість відповіді', Timer],
               ['24/7', 'без вихідних', Globe2],
               ['1 рядок', 'інтеграції <script>', Code2],
-              ['99.9%', 'відмовостійкість Grok + Gemini', Zap],
+              ['99.9%', 'відмовостійкість Groq + Gemini', Zap],
             ].map(([metric, label, Icon], index) => {
               const MetricIcon = Icon;
               return (
@@ -841,7 +841,7 @@ export function LandingPage({ onStart }: LandingPageProps) {
             <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#EEF4FF] text-[#2857A7]">
               <Check className="h-5 w-5" />
             </span>
-            Grok + Gemini · Cloudflare D1 + KV
+            Groq + Gemini · Cloudflare D1 + KV
           </div>
           <p className="text-xs text-[#8A8A84] md:col-span-3 md:border-t md:border-[#E4E4E0] md:pt-6">
             amiGo · Хмарна платформа для клієнтських розмов

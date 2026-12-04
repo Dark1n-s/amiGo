@@ -49,6 +49,7 @@ export interface BotConfig {
   tone: 'friendly' | 'formal' | 'concise';
   welcomeMessage: string;
   model: string;
+  modelConfigVersion?: number;
   knowledgeBase: KnowledgeBase;
   messages: ChatMessage[];
 }

@@ -92,10 +92,12 @@ function normalizeBot(raw: Partial<BotConfig>, index: number): BotConfig {
     ...raw,
     model:
       !raw.model ||
+      (raw.model === 'llama-3.1-8b-instant' && raw.modelConfigVersion !== 2) ||
       raw.model.startsWith('grok-') ||
       raw.model.startsWith('gemini-')
-        ? 'llama-3.1-8b-instant'
+        ? 'llama-3.3-70b-versatile'
         : raw.model,
+    modelConfigVersion: 2,
     id: raw.id || raw.publishedId || `bot_${crypto.randomUUID().slice(0, 8)}`,
     knowledgeBase: {
       ...fallback.knowledgeBase,

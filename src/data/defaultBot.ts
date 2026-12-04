@@ -19,7 +19,7 @@ export function createDefaultBot(customName?: string): BotConfig {
     assistantPersonaName: DEFAULT_ASSISTANT_PERSONA_NAME,
     tone: 'friendly',
     welcomeMessage: DEFAULT_WELCOME_MESSAGE,
-    model: 'llama-3.1-8b-instant',
+    model: 'llama-3.3-70b-versatile',
     knowledgeBase: {
       companyName: 'Finita Studio',
       industry: 'Веб-розробка та дизайн',

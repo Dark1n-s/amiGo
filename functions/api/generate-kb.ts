@@ -227,6 +227,12 @@ async function discoverGroqKnowledgeModel(key: string): Promise<string | null> {
     const textModels = eligible.filter((id) => !/vision-preview/i.test(id));
     const available = textModels.length > 0 ? textModels : eligible;
     return (
+      available.find((id) => id.toLowerCase() === 'llama-3.3-70b-versatile') ||
+      available.find((id) =>
+        ['70b', 'qwen', 'versatile', 'llama-3.3'].some((term) =>
+          id.toLowerCase().includes(term)
+        )
+      ) ||
       available.find((id) =>
         ['8b', 'instant', 'llama-3.1', 'gemma'].some((term) =>
           id.toLowerCase().includes(term)
@@ -251,7 +257,7 @@ async function generateWithGroq(
     try {
       let result = await requestGroqKnowledge(
         key,
-        'llama-3.1-8b-instant',
+        'llama-3.3-70b-versatile',
         systemInstruction,
         rawText
       );
@@ -270,7 +276,7 @@ async function generateWithGroq(
             ));
         if (isModelError) {
           const discoveredModel = await discoverGroqKnowledgeModel(key);
-          if (discoveredModel && discoveredModel !== 'llama-3.1-8b-instant') {
+          if (discoveredModel && discoveredModel !== 'llama-3.3-70b-versatile') {
             result = await requestGroqKnowledge(
               key,
               discoveredModel,

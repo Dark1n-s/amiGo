@@ -601,19 +601,23 @@ export function BotEditor({
                 id="bot-model"
                 value={bot.model}
                 onChange={(event) =>
-                  onUpdateBot({ ...bot, model: event.target.value })
+                  onUpdateBot({
+                    ...bot,
+                    model: event.target.value,
+                    modelConfigVersion: 2,
+                  })
                 }
                 className={inputClass}
               >
-                <option value="grok-3-mini">
-                  Швидкий стандарт (Grok 3 Mini)
+                <option value="llama-3.3-70b-versatile">
+                  Збалансований стандарт (Groq · Llama 3.3 70B)
                 </option>
-                <option value="grok-3">
-                  Поглиблений аналіз (Grok 3)
+                <option value="llama-3.1-8b-instant">
+                  Ультрашвидкий режим (Groq · Llama 3.1 8B)
                 </option>
               </select>
               <p className="mt-1.5 text-[11px] text-stone-500">
-                Основний рушій: Grok · Автоматичний резерв: Gemini
+                Основний рушій: Groq · Автоматичний резерв: Gemini
               </p>
             </div>
           </div>

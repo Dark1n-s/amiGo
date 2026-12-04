@@ -490,7 +490,7 @@ export function ChatArea({
         <button
           type="submit"
           disabled={!inputValue.trim() || isLoading}
-          className={`min-h-11 min-w-11 rounded-lg p-2 ${
+          className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg p-0 ${
             publicBotId && accentColor
               ? 'hover:brightness-105 active:scale-95 disabled:bg-[#F0EFEA] disabled:text-[#8A8A84]'
               : 'bg-[#18181B] text-white hover:bg-[#27272A] active:scale-95 disabled:bg-[#F0EFEA] disabled:text-[#8A8A84]'
@@ -504,7 +504,7 @@ export function ChatArea({
               : undefined
           }
         >
-          <Send className="w-4 h-4" />
+          <Send className="block h-4 w-4 shrink-0" />
         </button>
       </form>
       </section>
@@ -517,8 +517,8 @@ export function ChatArea({
             </div>
             <div className="mt-4 rounded-lg bg-[#F7F7F5] p-3">
               <p className="text-[10px] uppercase tracking-wide text-[#8A8A84]">Routing</p>
-              <p className="mt-1 text-xs font-semibold text-[#141413]">Grok Primary · Gemini Fallback</p>
-              <p className="mt-1 break-all font-mono text-[9px] text-[#777772]">{studioBot?.model || 'grok-3-mini'}</p>
+              <p className="mt-1 text-xs font-semibold text-[#141413]">Groq Primary · Gemini Fallback</p>
+              <p className="mt-1 break-all font-mono text-[9px] text-[#777772]">{studioBot?.model || 'llama-3.3-70b-versatile'}</p>
             </div>
             <div className="mt-3 rounded-lg bg-[#F7F7F5] p-3">
               <p className="text-[10px] uppercase tracking-wide text-[#8A8A84]">Стиль спілкування</p>

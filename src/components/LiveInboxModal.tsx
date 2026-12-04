@@ -35,6 +35,15 @@ function renderMessageLabel(message: ConversationMessage): string {
   return 'Бот';
 }
 
+function getVisitorContacts(value: string | null | undefined): string[] {
+  return value
+    ? value
+        .split(',')
+        .map((contact) => contact.trim())
+        .filter(Boolean)
+    : [];
+}
+
 export function LiveInboxModal({
   bots,
   conversations,
@@ -63,7 +72,9 @@ export function LiveInboxModal({
     conversations.find((conversation) => conversation.id === selectedId) ||
     (initialConversationId ? null : conversations[0]) ||
     null;
-  const selectedVisitorContact = selectedConversation?.visitorContact;
+  const selectedVisitorContacts = getVisitorContacts(
+    selectedConversation?.visitorContact
+  );
   const filteredConversations = conversations.filter((conversation) => {
     if (filter === 'escalation') return conversation.status !== 'bot';
     if (filter === 'contact') return Boolean(conversation.visitorContact);
@@ -77,7 +88,7 @@ export function LiveInboxModal({
     setActionError(null);
     try {
       await navigator.clipboard.writeText(contact);
-      setCopiedContactId(conversationId);
+      setCopiedContactId(`${conversationId}:${contact}`);
     } catch {
       setActionError('Не вдалося скопіювати контакт.');
     }
@@ -257,28 +268,38 @@ export function LiveInboxModal({
                         )}
                       </button>
                       {visitorContact && (
-                        <div className="flex items-center gap-1 px-3 pb-3">
-                          <span className="min-w-0 flex-1 truncate rounded-full border border-[#D8E3F8] bg-[#EEF4FF] px-2 py-1 text-[10px] text-[#2857A7]">
-                            {conversation.visitorContact}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void handleCopyContact(
-                                conversation.id,
-                                visitorContact
-                              )
-                            }
-                            aria-label="Скопіювати контакт клієнта"
-                            title="Скопіювати контакт"
-                            className="rounded-md p-1.5 text-[#777772] transition-colors hover:bg-[#F0EFEA] hover:text-[#141413]"
-                          >
-                            {copiedContactId === conversation.id ? (
-                              <Check className="h-3.5 w-3.5 text-[#2563EB]" />
-                            ) : (
-                              <Copy className="h-3.5 w-3.5" />
-                            )}
-                          </button>
+                        <div className="space-y-1 px-3 pb-3">
+                          {getVisitorContacts(visitorContact).map((contact) => {
+                            const copiedKey = `${conversation.id}:${contact}`;
+                            return (
+                              <div
+                                key={copiedKey}
+                                className="flex min-w-0 items-center gap-1"
+                              >
+                                <span className="min-w-0 flex-1 truncate rounded-full border border-[#D8E3F8] bg-[#EEF4FF] px-2 py-1 text-[10px] text-[#2857A7]">
+                                  {contact}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void handleCopyContact(
+                                      conversation.id,
+                                      contact
+                                    )
+                                  }
+                                  aria-label={`Скопіювати контакт ${contact}`}
+                                  title="Скопіювати контакт"
+                                  className="shrink-0 rounded-md p-1.5 text-[#777772] transition-colors hover:bg-[#F0EFEA] hover:text-[#141413]"
+                                >
+                                  {copiedContactId === copiedKey ? (
+                                    <Check className="h-3.5 w-3.5 text-[#2563EB]" />
+                                  ) : (
+                                    <Copy className="h-3.5 w-3.5" />
+                                  )}
+                                </button>
+                              </div>
+                            );
+                          })}
                         </div>
                       )}
                     </div>
@@ -309,29 +330,37 @@ export function LiveInboxModal({
                         ? ` · ${selectedConversation.escalation_reason}`
                         : ''}
                     </p>
-                    {selectedVisitorContact && (
-                      <div className="mt-2 flex min-w-0 items-center gap-1.5 rounded-lg bg-[#F1F0EC] px-2 py-1 lg:bg-transparent lg:px-0">
-                        <span className="max-w-[220px] truncate rounded-full border border-[#D8E3F8] bg-[#EEF4FF] px-2.5 py-1 text-[10px] text-[#2857A7]">
-                          Контакт: {selectedVisitorContact}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void handleCopyContact(
-                              selectedConversation.id,
-                              selectedVisitorContact
-                            )
-                          }
-                          aria-label="Скопіювати контакт клієнта"
-                          title="Скопіювати контакт"
-                          className="rounded-md p-1.5 text-[#777772] transition-colors hover:bg-[#F0EFEA] hover:text-[#141413]"
-                        >
-                          {copiedContactId === selectedConversation.id ? (
-                            <Check className="h-3.5 w-3.5 text-[#2563EB]" />
-                          ) : (
-                            <Copy className="h-3.5 w-3.5" />
-                          )}
-                        </button>
+                    {selectedVisitorContacts.length > 0 && (
+                      <div className="mt-2 flex min-w-0 flex-wrap gap-1 rounded-lg bg-[#F1F0EC] p-2 lg:bg-transparent lg:p-0">
+                        {selectedVisitorContacts.map((contact) => {
+                          const copiedKey = `${selectedConversation.id}:${contact}`;
+                          return (
+                            <div
+                              key={copiedKey}
+                              className="flex min-w-0 items-center gap-1 rounded-full border border-[#D8E3F8] bg-[#EEF4FF] pl-2.5 pr-1 text-[10px] text-[#2857A7]"
+                            >
+                              <span className="max-w-[220px] truncate">{contact}</span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void handleCopyContact(
+                                    selectedConversation.id,
+                                    contact
+                                  )
+                                }
+                                aria-label={`Скопіювати контакт ${contact}`}
+                                title="Скопіювати контакт"
+                                className="shrink-0 rounded-md p-1 text-[#777772] transition-colors hover:bg-white hover:text-[#141413]"
+                              >
+                                {copiedContactId === copiedKey ? (
+                                  <Check className="h-3.5 w-3.5 text-[#2563EB]" />
+                                ) : (
+                                  <Copy className="h-3.5 w-3.5" />
+                                )}
+                              </button>
+                            </div>
+                          );
+                        })}
                       </div>
                     )}
                   </div>
@@ -432,22 +461,39 @@ export function LiveInboxModal({
                   </h3>
                   <div className="mt-4 border-t border-[#E4E4E0] pt-3">
                     <p className="text-[10px] text-[#8A8A84]">Контакт</p>
-                    {selectedVisitorContact ? (
-                      <div className="mt-1 flex items-center gap-1">
-                        <span className="min-w-0 flex-1 truncate text-xs font-medium text-[#141413]">{selectedVisitorContact}</span>
-                        <button
-                          type="button"
-                          onClick={() => void handleCopyContact(selectedConversation.id, selectedVisitorContact)}
-                          aria-label="Скопіювати контакт клієнта"
-                          title="Скопіювати контакт"
-                          className="rounded-md p-1.5 text-[#777772] hover:bg-[#F0EFEA] hover:text-[#2563EB]"
-                        >
-                          {copiedContactId === selectedConversation.id ? (
-                            <Check className="h-3.5 w-3.5 text-[#2563EB]" />
-                          ) : (
-                            <Copy className="h-3.5 w-3.5" />
-                          )}
-                        </button>
+                    {selectedVisitorContacts.length > 0 ? (
+                      <div className="mt-1 space-y-1">
+                        {selectedVisitorContacts.map((contact) => {
+                          const copiedKey = `${selectedConversation.id}:${contact}`;
+                          return (
+                            <div
+                              key={copiedKey}
+                              className="flex min-w-0 items-center gap-1"
+                            >
+                              <span className="min-w-0 flex-1 truncate text-xs font-medium text-[#141413]">
+                                {contact}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void handleCopyContact(
+                                    selectedConversation.id,
+                                    contact
+                                  )
+                                }
+                                aria-label={`Скопіювати контакт ${contact}`}
+                                title="Скопіювати контакт"
+                                className="shrink-0 rounded-md p-1.5 text-[#777772] hover:bg-[#F0EFEA] hover:text-[#2563EB]"
+                              >
+                                {copiedContactId === copiedKey ? (
+                                  <Check className="h-3.5 w-3.5 text-[#2563EB]" />
+                                ) : (
+                                  <Copy className="h-3.5 w-3.5" />
+                                )}
+                              </button>
+                            </div>
+                          );
+                        })}
                       </div>
                     ) : (
                       <p className="mt-1 text-xs text-[#8A8A84]">Контакт не залишено</p>
